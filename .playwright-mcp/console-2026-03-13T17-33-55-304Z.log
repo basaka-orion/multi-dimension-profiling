@@ -1,0 +1,1 @@
+[  109966ms] [ERROR] Cannot update a component (`%s`) while rendering a different component (`%s`). To locate the bad setState() call inside `%s`, follow the stack trace as described in https://react.dev/link/setstate-in-render BrowserRouter AssessmentPage AssessmentPage @ http://127.0.0.1:5175/node_modules/.vite/deps/react-dom_client.js?v=f6c27e06:7932

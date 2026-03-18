@@ -1,0 +1,16 @@
+[ 3390039ms] [ERROR] [vite] SyntaxError: The requested module '/src/engine/socratic.ts?t=1773492985391' does not provide an export named 'advanceDialogue' @ http://127.0.0.1:5174/@vite/client:904
+[ 3390042ms] [ERROR] [vite] Failed to reload /src/pages/SocraticDialoguePage.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above) @ http://127.0.0.1:5174/@vite/client:904
+[ 3393266ms] [ERROR] [vite] SyntaxError: The requested module '/src/engine/socratic.ts?t=1773492988661' does not provide an export named 'advanceDialogue' @ http://127.0.0.1:5174/@vite/client:904
+[ 3393266ms] [ERROR] [vite] Failed to reload /src/pages/SocraticDialoguePage.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above) @ http://127.0.0.1:5174/@vite/client:904
+[ 3469309ms] [WARNING] AI streaming failed, falling back to mock: TypeError: Failed to fetch
+    at streamChat (http://127.0.0.1:5174/src/api/deepseek.ts:12:26)
+    at streamInitialMessage (http://127.0.0.1:5174/src/engine/socratic.ts?t=1773492988661:117:8)
+    at http://127.0.0.1:5174/src/pages/SocraticDialoguePage.tsx?t=1773493064036:62:4
+    at Object.react_stack_bottom_frame (http://127.0.0.1:5174/node_modules/.vite/deps/react-dom_client.js?v=cb9e022f:12903:13)
+    at runWithFiberInDEV (http://127.0.0.1:5174/node_modules/.vite/deps/react-dom_client.js?v=cb9e022f:850:66)
+    at commitHookEffectListMount (http://127.0.0.1:5174/node_modules/.vite/deps/react-dom_client.js?v=cb9e022f:6616:153)
+    at commitHookPassiveMountEffects (http://127.0.0.1:5174/node_modules/.vite/deps/react-dom_client.js?v=cb9e022f:6651:55)
+    at commitPassiveMountOnFiber (http://127.0.0.1:5174/node_modules/.vite/deps/react-dom_client.js?v=cb9e022f:7617:22)
+    at recursivelyTraversePassiveMountEffects (http://127.0.0.1:5174/node_modules/.vite/deps/react-dom_client.js?v=cb9e022f:7605:5)
+    at commitPassiveMountOnFiber (http://127.0.0.1:5174/node_modules/.vite/deps/react-dom_client.js?v=cb9e022f:7671:14) @ http://127.0.0.1:5174/src/pages/SocraticDialoguePage.tsx?t=1773493064036:76
+[ 3474487ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. ai-0 @ http://127.0.0.1:5174/node_modules/.vite/deps/react-dom_client.js?v=cb05e7bc:3711

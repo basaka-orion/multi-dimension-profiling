@@ -1,0 +1,2 @@
+[    6804ms] [ERROR] Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version. ai-0 @ http://127.0.0.1:5174/node_modules/.vite/deps/react-dom_client.js?v=cb05e7bc:3711
+[  244680ms] [ERROR] WebSocket connection to 'ws://127.0.0.1:5174/?token=z8CjQoFX02FS' failed:  @ http://127.0.0.1:5174/@vite/client:840

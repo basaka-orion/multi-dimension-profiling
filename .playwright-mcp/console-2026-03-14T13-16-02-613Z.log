@@ -1,0 +1,12 @@
+[   48548ms] [ERROR] Failed to load resource: the server responded with a status of 404 () @ https://7v6px2n3.ap-southeast.insforge.app/rest/v1/dialogue_sessions?on_conflict=session_id:0
+[   48549ms] [WARNING] [Insforge] Save error: <!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Error</title>
+</head>
+<body>
+<pre>Cannot POST /rest/v1/dialogue_sessions</pre>
+</body>
+</html>
+ @ http://127.0.0.1:5174/src/api/insforge.ts:25

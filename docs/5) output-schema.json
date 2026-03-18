@@ -1,0 +1,90 @@
+{
+  "UserTopology": {
+    "archetype": {
+      "name": "string",
+      "summary": "string",
+      "confidence": "low | medium | high"
+    },
+    "traitSpectrums": [
+      {
+        "id": "string",
+        "label": "string",
+        "mode": "string",
+        "evidence": ["string"],
+        "stability": "emergent | recurring | stable"
+      }
+    ],
+    "tensions": [
+      {
+        "id": "string",
+        "title": "string",
+        "description": "string",
+        "triggerContexts": ["string"],
+        "risk": "string",
+        "integrationHint": "string"
+      }
+    ],
+    "workModes": [
+      {
+        "name": "string",
+        "fit": "high | medium | low",
+        "why": "string"
+      }
+    ],
+    "energyProfile": {
+      "sources": ["string"],
+      "drains": ["string"],
+      "recoveryStyle": "string"
+    },
+    "collaborationProfile": {
+      "naturalRole": "string",
+      "idealPartnerTraits": ["string"],
+      "frictionPatterns": ["string"]
+    }
+  },
+  "ProjectBlueprint": {
+    "userNeed": "string",
+    "projectType": "app | book | course | brand | workspace | other",
+    "philosophy": {
+      "coreThesis": "string",
+      "whyThisFitsUser": "string",
+      "whyNow": "string"
+    },
+    "experienceDesign": {
+      "tone": "string",
+      "interactionStyle": "string",
+      "informationDensity": "low | medium | high",
+      "visualLanguage": ["string"],
+      "antiPatterns": ["string"]
+    },
+    "featureStrategy": {
+      "mustHave": ["string"],
+      "shouldAvoid": ["string"],
+      "dopamineHooks": ["string"],
+      "overloadRisks": ["string"]
+    },
+    "executionPath": {
+      "cadence": "string",
+      "milestones": [
+        {
+          "phase": "string",
+          "goal": "string",
+          "successSignal": "string"
+        }
+      ],
+      "riskControls": ["string"]
+    },
+    "teamDesign": {
+      "bestRoleForUser": "string",
+      "delegateFirst": ["string"],
+      "idealCollaborators": ["string"]
+    },
+    "evidenceTrace": [
+      {
+        "source": "scenario | game | cat | tracking | dialogue",
+        "reference": "string",
+        "insight": "string"
+      }
+    ]
+  }
+}
