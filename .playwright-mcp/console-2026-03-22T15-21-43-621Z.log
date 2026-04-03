@@ -1,0 +1,2 @@
+[ 6414694ms] [ERROR] Failed to load resource: the server responded with a status of 500 (Internal Server Error) @ http://localhost:5173/src/pages/ForgePage.tsx?t=1774199317925:0
+[ 6414696ms] [ERROR] [vite] Failed to reload /src/pages/ForgePage.tsx. This could be due to syntax errors or importing non-existent modules. (see errors above) @ http://localhost:5173/@vite/client:904

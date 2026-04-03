@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence } from '../lib/motion-lite';
 import { generateDynamicScript, type ProfileAxis } from '../data/avg-dynamic';
 import { avgScript as fallbackScript } from '../data/avg-script';
 import { useAssessmentStore } from '../store';
@@ -156,15 +156,14 @@ export default function AVGPage() {
         </div>
       </div>
 
-      {/* Home button — top left */}
+      {/* Back button — top left */}
       <button
-        onClick={(e) => { e.stopPropagation(); navigate('/'); }}
+        onClick={(e) => { e.stopPropagation(); navigate('/assessment'); }}
         className="absolute top-3 left-4 z-30"
         style={{
           display: 'flex', alignItems: 'center', gap: 6,
           padding: '6px 14px', borderRadius: 20,
           background: 'rgba(255,255,255,0.06)',
-          backdropFilter: 'blur(8px)',
           border: '1px solid rgba(255,255,255,0.08)',
           color: 'var(--text-tertiary)', fontSize: 12,
           cursor: 'pointer', transition: 'all .3s',
@@ -175,7 +174,7 @@ export default function AVGPage() {
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M15 18l-6-6 6-6"/>
         </svg>
-        主页
+        返回
       </button>
 
       {/* Node title */}
@@ -261,7 +260,6 @@ export default function AVGPage() {
             display: 'flex', alignItems: 'center', gap: 5,
             padding: '6px 14px', borderRadius: 20,
             background: 'rgba(255,255,255,0.05)',
-            backdropFilter: 'blur(8px)',
             border: '1px solid rgba(255,255,255,0.06)',
             color: 'var(--text-tertiary)', fontSize: 12,
             cursor: 'pointer', transition: 'all .3s',

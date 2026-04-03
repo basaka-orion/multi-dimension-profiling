@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence } from '../lib/motion-lite';
 import type { GoNoGoResult } from '../types';
 
 const GO_STIMULUS = '⬤';
@@ -29,7 +29,6 @@ const pageCenter: React.CSSProperties = {
   background: 'linear-gradient(180deg, #0a0a1a 0%, #0f0c29 50%, #1a1a2e 100%)',
 };
 const glassCard: React.CSSProperties = {
-  background: 'rgba(255,255,255,0.03)', backdropFilter: 'blur(20px)',
   border: '1px solid rgba(255,255,255,0.06)', borderRadius: 20,
   padding: '28px 28px', width: '100%', maxWidth: 520,
 };
@@ -37,7 +36,6 @@ const homeBtn: React.CSSProperties = {
   position: 'absolute', top: 16, left: 20, zIndex: 30,
   display: 'flex', alignItems: 'center', gap: 6,
   padding: '8px 16px', borderRadius: 24,
-  background: 'rgba(255,255,255,0.05)', backdropFilter: 'blur(12px)',
   border: '1px solid rgba(255,255,255,0.08)',
   color: 'var(--text-tertiary)', fontSize: 13, cursor: 'pointer', fontFamily: 'var(--font-sans)',
 };
@@ -106,7 +104,7 @@ export default function GoNoGoGame({ onComplete }: Props) {
   if (phase === 'intro') {
     return (
       <div style={pageCenter}>
-        <button onClick={() => navigate('/')} style={homeBtn}><BackIcon /> 主页</button>
+        <button onClick={() => navigate('/games')} style={homeBtn}><BackIcon /> 返回</button>
         <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }}
           style={{ textAlign: 'center', maxWidth: 480, width: '100%' }}>
           <div style={{ fontSize: 56, marginBottom: 20 }}>⚡</div>
@@ -149,7 +147,7 @@ export default function GoNoGoGame({ onComplete }: Props) {
   if (phase === 'result' && result) {
     return (
       <div style={pageCenter}>
-        <button onClick={() => navigate('/')} style={homeBtn}><BackIcon /> 主页</button>
+        <button onClick={() => navigate('/games')} style={homeBtn}><BackIcon /> 返回</button>
         <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }}
           style={{ textAlign: 'center', maxWidth: 520, width: '100%' }}>
           <div style={{ fontSize: 48, marginBottom: 16 }}>⚡</div>
@@ -197,7 +195,7 @@ export default function GoNoGoGame({ onComplete }: Props) {
 
   return (
     <div style={{ ...pageCenter, cursor: 'pointer' }} onClick={handleTap}>
-      <button onClick={(e) => { e.stopPropagation(); navigate('/'); }} style={homeBtn}><BackIcon /> 主页</button>
+      <button onClick={(e) => { e.stopPropagation(); navigate('/games'); }} style={homeBtn}><BackIcon /> 返回</button>
       <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, background: 'rgba(255,255,255,0.04)' }}>
         <div style={{ height: '100%', width: `${progress}%`, background: 'linear-gradient(90deg, #64FFDA, #4FC3F7)', transition: 'width 0.3s ease' }} />
       </div>

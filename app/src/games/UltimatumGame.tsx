@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion } from '../lib/motion-lite';
 import type { UltimatumResult } from '../types';
 
 const TOTAL_POT = 100;
@@ -15,7 +15,6 @@ const pageCenter: React.CSSProperties = {
   background: 'linear-gradient(180deg, #0a0a1a 0%, #0f0c29 50%, #1a1a2e 100%)',
 };
 const glassCard: React.CSSProperties = {
-  background: 'rgba(255,255,255,0.03)', backdropFilter: 'blur(20px)',
   border: '1px solid rgba(255,255,255,0.06)', borderRadius: 20,
   padding: '28px 28px', width: '100%', maxWidth: 520,
 };
@@ -23,7 +22,6 @@ const homeBtn: React.CSSProperties = {
   position: 'absolute', top: 16, left: 20, zIndex: 30,
   display: 'flex', alignItems: 'center', gap: 6,
   padding: '8px 16px', borderRadius: 24,
-  background: 'rgba(255,255,255,0.05)', backdropFilter: 'blur(12px)',
   border: '1px solid rgba(255,255,255,0.08)',
   color: 'var(--text-tertiary)', fontSize: 13, cursor: 'pointer', fontFamily: 'var(--font-sans)',
 };
@@ -92,7 +90,7 @@ export default function UltimatumGame({ onComplete }: Props) {
   if (stage === 'intro') {
     return (
       <div style={pageCenter}>
-        <button onClick={() => navigate('/')} style={homeBtn}><BackIcon /> 主页</button>
+        <button onClick={() => navigate('/games')} style={homeBtn}><BackIcon /> 返回</button>
         <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }}
           style={{ textAlign: 'center', maxWidth: 480, width: '100%' }}>
           <div style={{ fontSize: 56, marginBottom: 20 }}>⚖️</div>
@@ -149,7 +147,7 @@ export default function UltimatumGame({ onComplete }: Props) {
   if (stage === 'result' && result) {
     return (
       <div style={pageCenter}>
-        <button onClick={() => navigate('/')} style={homeBtn}><BackIcon /> 主页</button>
+        <button onClick={() => navigate('/games')} style={homeBtn}><BackIcon /> 返回</button>
         <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }}
           style={{ textAlign: 'center', maxWidth: 520, width: '100%' }}>
           <div style={{ fontSize: 48, marginBottom: 16 }}>⚖️</div>
@@ -194,7 +192,7 @@ export default function UltimatumGame({ onComplete }: Props) {
   if (phase === 'propose') {
     return (
       <div style={pageCenter}>
-        <button onClick={() => navigate('/')} style={homeBtn}><BackIcon /> 主页</button>
+        <button onClick={() => navigate('/games')} style={homeBtn}><BackIcon /> 返回</button>
         <div style={{ position: 'absolute', top: 16, right: 24, fontSize: 12, color: 'var(--text-tertiary)' }}>
           第 {round + 1}/{TOTAL_ROUNDS} 轮 · 提议者
         </div>
@@ -237,7 +235,7 @@ export default function UltimatumGame({ onComplete }: Props) {
   const aiOffer = AI_OFFERS[responderIdx];
   return (
     <div style={pageCenter}>
-      <button onClick={() => navigate('/')} style={homeBtn}><BackIcon /> 主页</button>
+      <button onClick={() => navigate('/games')} style={homeBtn}><BackIcon /> 返回</button>
       <div style={{ position: 'absolute', top: 16, right: 24, fontSize: 12, color: 'var(--text-tertiary)' }}>
         第 {round + 1}/{TOTAL_ROUNDS} 轮 · 回应者
       </div>

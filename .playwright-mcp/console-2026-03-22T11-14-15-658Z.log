@@ -1,0 +1,2 @@
+[     114ms] [WARNING] [Insforge AI] SDK call failed, falling back to direct API: TypeError: network error @ http://localhost:5173/src/api/deepseek.ts?t=1774161708391:69
+[     222ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:5173/favicon.ico:0

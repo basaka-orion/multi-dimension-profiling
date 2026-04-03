@@ -1,52 +1,72 @@
-import { useEffect } from 'react';
+import { Suspense, lazy, useEffect, useCallback, memo } from 'react';
 import { BrowserRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
-import HomePage from './pages/HomePage';
-import AssessmentSelectPage from './pages/AssessmentSelectPage';
-import AssessmentPage from './pages/AssessmentPage';
-import ReportPage from './pages/ReportPage';
-import TrackingPage from './pages/TrackingPage';
-import AVGPage from './pages/AVGPage';
-import AVGPreQuestionnaire from './pages/AVGPreQuestionnaire';
-import GamesHubPage from './pages/GamesHubPage';
-import StroopGame from './games/StroopGame';
-import NBackGame from './games/NBackGame';
-import GoNoGoGame from './games/GoNoGoGame';
-import UltimatumGame from './games/UltimatumGame';
-import TrustGame from './games/TrustGame';
-import PublicGoodsGame from './games/PublicGoodsGame';
-import CATAssessmentPage from './pages/CATAssessmentPage';
-import SocraticDialoguePage from './pages/SocraticDialoguePage';
-import SharePosterPage from './pages/SharePosterPage';
-import ForgePage from './pages/ForgePage';
-import AuthPage from './pages/AuthPage';
 import { useAssessmentStore } from './store';
 import { useAuthStore } from './store/auth';
 import CursorGlow from './components/CursorGlow';
 import type { GameResult, StroopResult, NBackResult, GoNoGoResult, UltimatumResult, TrustResult, PublicGoodsResult } from './types';
 
+/* ═══════════════════════════════════════
+   Lazy-load ALL pages — only HomePage is eager
+   ═══════════════════════════════════════ */
+const HomePage = lazy(() => import('./pages/HomePage'));
+const AssessmentSelectPage = lazy(() => import('./pages/AssessmentSelectPage'));
+const AssessmentPage = lazy(() => import('./pages/AssessmentPage'));
+const ReportPage = lazy(() => import('./pages/ReportPage'));
+const TrackingPage = lazy(() => import('./pages/TrackingPage'));
+const AVGPage = lazy(() => import('./pages/AVGPage'));
+const AVGPreQuestionnaire = lazy(() => import('./pages/AVGPreQuestionnaire'));
+const GamesHubPage = lazy(() => import('./pages/GamesHubPage'));
+const StroopGame = lazy(() => import('./games/StroopGame'));
+const NBackGame = lazy(() => import('./games/NBackGame'));
+const GoNoGoGame = lazy(() => import('./games/GoNoGoGame'));
+const UltimatumGame = lazy(() => import('./games/UltimatumGame'));
+const TrustGame = lazy(() => import('./games/TrustGame'));
+const PublicGoodsGame = lazy(() => import('./games/PublicGoodsGame'));
+const CATAssessmentPage = lazy(() => import('./pages/CATAssessmentPage'));
+const SocraticDialoguePage = lazy(() => import('./pages/SocraticDialoguePage'));
+const SharePosterPage = lazy(() => import('./pages/SharePosterPage'));
+const MethodologyPage = lazy(() => import('./pages/MethodologyPage'));
+const ForgePage = lazy(() => import('./pages/ForgePage'));
+const AuthPage = lazy(() => import('./pages/AuthPage'));
+
+/* ═══ Loading Spinner ═══ */
+function PageLoader() {
+  return (
+    <div style={{
+      minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center',
+      background: 'var(--bg-primary, #0a0a1a)',
+    }}>
+      <div style={{ textAlign: 'center' }}>
+        <div style={{
+          width: 36, height: 36, border: '2px solid rgba(100,255,218,0.15)',
+          borderTopColor: 'var(--accent-cyan, #64ffda)',
+          borderRadius: '50%',
+          animation: 'page-loader-spin 0.6s linear infinite',
+          margin: '0 auto 14px',
+        }} />
+        <p style={{ fontSize: 13, color: 'var(--text-tertiary, #666)', letterSpacing: '0.04em' }}>加载中</p>
+      </div>
+      <style>{`@keyframes page-loader-spin { to { transform: rotate(360deg); } }`}</style>
+    </div>
+  );
+}
+
+/* ═══ Game Wrapper ═══ */
 function GameWrapper({ gameType, Component }: { gameType: GameResult['gameType']; Component: React.ComponentType<{ onComplete: (r: any) => void }> }) {
   const { saveGameResult } = useAssessmentStore();
-  const handleComplete = (data: StroopResult | NBackResult | GoNoGoResult | UltimatumResult | TrustResult | PublicGoodsResult) => {
+  const handleComplete = useCallback((data: StroopResult | NBackResult | GoNoGoResult | UltimatumResult | TrustResult | PublicGoodsResult) => {
     saveGameResult({ gameType, data, completedAt: new Date().toISOString() });
-  };
+  }, [gameType, saveGameResult]);
   return <Component onComplete={handleComplete} />;
 }
 
-const pageVariants = {
-  initial: { opacity: 0, y: 12 },
-  animate: { opacity: 1, y: 0, transition: { duration: 0.3, ease: [0.25, 0.1, 0.25, 1] as const } },
-  exit: { opacity: 0, y: -8, transition: { duration: 0.15 } },
-};
-
-function UserHeader() {
+/* ═══ User Header ═══ */
+const UserHeader = memo(function UserHeader() {
   const { user, signOut } = useAuthStore();
   const navigate = useNavigate();
 
   if (!user) return (
-    <div style={{
-      position: 'fixed', top: 14, right: 20, zIndex: 1000,
-    }}>
+    <div style={{ position: 'fixed', top: 14, right: 20, zIndex: 1000 }}>
       <button
         onClick={() => navigate('/auth')}
         style={{
@@ -64,7 +84,7 @@ function UserHeader() {
     <div style={{
       position: 'fixed', top: 14, right: 20, zIndex: 1000,
       display: 'flex', alignItems: 'center', gap: 10,
-      background: 'rgba(0,0,0,0.4)', backdropFilter: 'blur(12px)',
+      background: 'rgba(0,0,0,0.5)',
       borderRadius: 12, padding: '6px 14px',
       border: '1px solid rgba(255,255,255,0.06)',
     }}>
@@ -74,10 +94,10 @@ function UserHeader() {
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         fontSize: 12, fontWeight: 700, color: '#fff',
       }}>
-        {(user.name || user.email)[0].toUpperCase()}
+        {(user.name || user.email || '?')[0].toUpperCase()}
       </div>
       <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-        {user.name || user.email.split('@')[0]}
+        {user.name || user.email?.split('@')[0] || '用户'}
       </span>
       <button
         onClick={async () => { await signOut(); navigate('/auth'); }}
@@ -88,8 +108,9 @@ function UserHeader() {
       >退出</button>
     </div>
   );
-}
+});
 
+/* ═══ Auth Guard ═══ */
 function AuthGuard({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuthStore();
   const location = useLocation();
@@ -120,22 +141,32 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+/* ═══ Scroll to Top ═══ */
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
+  return null;
+}
+
+/* ═══ Animated Routes — No AnimatePresence, pure CSS transitions ═══ */
 function AnimatedRoutes() {
   const location = useLocation();
   const initialize = useAuthStore(s => s.initialize);
 
-  useEffect(() => { initialize(); }, [initialize]);
+  useEffect(() => {
+    initialize();
+    import('./engine/data-collection').then(m => m.flushSyncQueue());
+  }, [initialize]);
 
   return (
+    <>
+    <ScrollToTop />
     <AuthGuard>
     <UserHeader />
-    <AnimatePresence mode="wait">
-      <motion.div
+    <Suspense fallback={<PageLoader />}>
+      <div
         key={location.pathname}
-        variants={pageVariants}
-        initial="initial"
-        animate="animate"
-        exit="exit"
+        className="page-transition"
         style={{ minHeight: '100vh' }}
       >
         <Routes location={location}>
@@ -159,10 +190,12 @@ function AnimatedRoutes() {
           <Route path="/poster" element={<SharePosterPage />} />
           <Route path="/forge" element={<ForgePage />} />
           <Route path="/auth" element={<AuthPage />} />
+          <Route path="/methodology" element={<MethodologyPage />} />
         </Routes>
-      </motion.div>
-    </AnimatePresence>
+      </div>
+    </Suspense>
     </AuthGuard>
+    </>
   );
 }
 

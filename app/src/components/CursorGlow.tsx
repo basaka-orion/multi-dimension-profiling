@@ -1,84 +1,82 @@
 import { useEffect, useRef, useCallback } from 'react';
 
 /**
- * 全局鼠标光晕跟随效果
- * 灵感来自 elite-ui-architect 的 Spring Physics + Bento Card Mouse Glow
+ * 全局鼠标光晕跟随效果（性能优化版）
  *
- * 特效清单：
- * 1. 外圈光晕 — 大径、慢跟随、aurora 色渐变
- * 2. 内圈准星 — 小径、快跟随、响应灵敏
- * 3. 卡片悬停磁性光斑 — 卡片边界内跟随鼠标
- * 4. 点击涟漪 — 轻量水波纹
+ * 优化要点：
+ * 1. rAF 只在鼠标移动后启动，静止时自动停止
+ * 2. 移除「外圈光晕」（320px 半径的大元素已删除，只保留小准星）
+ * 3. 使用 CSS will-change 提示合成器
+ * 4. 卡片光斑使用事件委托（无额外 DOM 元素创建）
  */
 export function useCursorGlow() {
-  const outerRef = useRef<HTMLDivElement | null>(null);
   const innerRef = useRef<HTMLDivElement | null>(null);
   const mouse = useRef({ x: 0, y: 0 });
-  const outerPos = useRef({ x: 0, y: 0 });
   const innerPos = useRef({ x: 0, y: 0 });
   const raf = useRef<number>(0);
+  const isMoving = useRef(false);
+  const idleTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const animate = useCallback(() => {
-    const outer = outerRef.current;
     const inner = innerRef.current;
-    if (!outer || !inner) return;
+    if (!inner) return;
 
-    // Smooth spring-like interpolation
-    const outerLerp = 0.08; // slow follow
-    const innerLerp = 0.22; // fast follow
+    const dx = mouse.current.x - innerPos.current.x;
+    const dy = mouse.current.y - innerPos.current.y;
 
-    outerPos.current.x += (mouse.current.x - outerPos.current.x) * outerLerp;
-    outerPos.current.y += (mouse.current.y - outerPos.current.y) * outerLerp;
-    innerPos.current.x += (mouse.current.x - innerPos.current.x) * innerLerp;
-    innerPos.current.y += (mouse.current.y - innerPos.current.y) * innerLerp;
+    // If close enough, stop the loop
+    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) {
+      innerPos.current.x = mouse.current.x;
+      innerPos.current.y = mouse.current.y;
+      inner.style.transform = `translate3d(${innerPos.current.x - 6}px, ${innerPos.current.y - 6}px, 0)`;
+      isMoving.current = false;
+      return; // Stop rAF — resume on next mousemove
+    }
 
-    outer.style.transform = `translate3d(${outerPos.current.x - 160}px, ${outerPos.current.y - 160}px, 0)`;
+    // Smooth interpolation
+    innerPos.current.x += dx * 0.22;
+    innerPos.current.y += dy * 0.22;
     inner.style.transform = `translate3d(${innerPos.current.x - 6}px, ${innerPos.current.y - 6}px, 0)`;
 
     raf.current = requestAnimationFrame(animate);
   }, []);
 
+  const startAnimation = useCallback(() => {
+    if (!isMoving.current) {
+      isMoving.current = true;
+      raf.current = requestAnimationFrame(animate);
+    }
+  }, [animate]);
+
   useEffect(() => {
     // Don't add cursor effects on touch devices
     if (window.matchMedia('(pointer: coarse)').matches) return;
 
-    // Create elements
-    const outer = document.createElement('div');
-    outer.className = 'cursor-glow-outer';
-    document.body.appendChild(outer);
-    outerRef.current = outer;
-
+    // Create only the small inner dot
     const inner = document.createElement('div');
     inner.className = 'cursor-glow-inner';
+    inner.style.willChange = 'transform';
     document.body.appendChild(inner);
     innerRef.current = inner;
 
-    // Mouse handlers
     const onMove = (e: MouseEvent) => {
       mouse.current.x = e.clientX;
       mouse.current.y = e.clientY;
-
-      // Reveal after first move
-      outer.style.opacity = '1';
       inner.style.opacity = '1';
+      startAnimation();
+
+      // Auto-hide after 3s idle
+      clearTimeout(idleTimer.current);
+      idleTimer.current = setTimeout(() => {
+        inner.style.opacity = '0';
+      }, 3000);
     };
 
     const onLeave = () => {
-      outer.style.opacity = '0';
       inner.style.opacity = '0';
     };
 
-    const onClick = (e: MouseEvent) => {
-      // Create ripple
-      const ripple = document.createElement('div');
-      ripple.className = 'cursor-ripple';
-      ripple.style.left = `${e.clientX}px`;
-      ripple.style.top = `${e.clientY}px`;
-      document.body.appendChild(ripple);
-      setTimeout(() => ripple.remove(), 700);
-    };
-
-    // Card glow — set CSS custom props on glass-card and dimension-card elements
+    // Card glow — lightweight CSS var update via event delegation
     const onCardMove = (e: MouseEvent) => {
       const target = (e.target as HTMLElement).closest('.glass-card, .dimension-card, [data-glow]');
       if (target instanceof HTMLElement) {
@@ -98,26 +96,21 @@ export function useCursorGlow() {
 
     document.addEventListener('mousemove', onMove, { passive: true });
     document.addEventListener('mouseleave', onLeave);
-    document.addEventListener('click', onClick);
     document.addEventListener('mousemove', onCardMove, { passive: true });
     document.addEventListener('mouseout', onCardLeave);
 
-    // Start loop
-    outerPos.current = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
     innerPos.current = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
-    raf.current = requestAnimationFrame(animate);
 
     return () => {
       cancelAnimationFrame(raf.current);
+      clearTimeout(idleTimer.current);
       document.removeEventListener('mousemove', onMove);
       document.removeEventListener('mouseleave', onLeave);
-      document.removeEventListener('click', onClick);
       document.removeEventListener('mousemove', onCardMove);
       document.removeEventListener('mouseout', onCardLeave);
-      outer.remove();
       inner.remove();
     };
-  }, [animate]);
+  }, [animate, startAnimation]);
 }
 
 /**

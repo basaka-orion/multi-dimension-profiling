@@ -1,0 +1,10 @@
+[    2389ms] TypeError: Cannot convert a Symbol value to a string
+    at createMotionComponent (http://localhost:5173/src/lib/motion-lite.tsx:193:31)
+    at Object.get (http://localhost:5173/src/lib/motion-lite.tsx:210:40)
+    at Proxy.toString (<anonymous>)
+    at isPlainObject (http://localhost:5173/@react-refresh:558:31)
+    at isCompoundComponent (http://localhost:5173/@react-refresh:549:8)
+    at Module.registerExportsForReactRefresh (http://localhost:5173/@react-refresh:579:16)
+    at http://localhost:5173/src/lib/motion-lite.tsx:232:20
+[    5774ms] [ERROR] Failed to load resource: the server responded with a status of 406 () @ https://7v6px2n3.ap-southeast.insforge.app/api/database/records/micro_samples?select=*&user_id=eq.user_1773848627605_i7q6c8&date=eq.2026-03-21&order=created_at.desc&limit=1:0
+[    6196ms] [ERROR] Failed to load resource: the server responded with a status of 406 () @ https://7v6px2n3.ap-southeast.insforge.app/api/database/records/micro_samples?select=*&user_id=eq.user_1773848627605_i7q6c8&date=eq.2026-03-21&order=created_at.desc&limit=1:0

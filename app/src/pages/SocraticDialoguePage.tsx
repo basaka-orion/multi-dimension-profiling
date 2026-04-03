@@ -1,485 +1,602 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence } from '../lib/motion-lite';
 import { useAssessmentStore } from '../store';
 import {
-  createInitialDialogue,
-  streamInitialMessage,
-  streamResponse,
-  getMockResponse,
   topologyToSocraticReport,
+  getSageMockResponse,
+  streamRoundtableSageInitial,
+  streamRoundtableSageResponse,
 } from '../engine/socratic';
-import type { DialogueState, DialogueMessage } from '../engine/socratic';
-import { saveDialogue } from '../api/insforge';
+import type { DialogueMessage } from '../engine/socratic';
+import type { SageId } from '../types';
+import { SAGE_MAP } from '../data/sages';
+import {
+  getRoundtableOrder,
+  summarizeSageRound,
+  ROUNDTABLE_TURNS_PER_SAGE,
+  type RoundtableSageSummary,
+} from '../engine/sage-orchestrator';
 
-const PHASE_LABELS: Record<string, { label: string; color: string; icon: string }> = {
-  observation: { label: '观察', color: '#64FFDA', icon: '👁️' },
-  probing: { label: '追问', color: '#FFD54F', icon: '🔍' },
-  contradiction: { label: '矛盾', color: '#FF6B6B', icon: '⚡' },
-  integration: { label: '整合', color: '#BB86FC', icon: '🌀' },
-  complete: { label: '完成', color: '#64FFDA', icon: '✨' },
-};
+// ── 圆桌消息 —— 扩展标准 DialogueMessage 带上 sageId ──
+interface RoundtableMessage extends DialogueMessage {
+  sageId?: SageId;
+}
 
 export default function SocraticDialoguePage() {
   const navigate = useNavigate();
   const topology = useAssessmentStore(s => s.topology);
-  // Convert topology to SocraticReport for the engine
   const report = topology ? topologyToSocraticReport(topology) : null;
-  const [dialogue, setDialogue] = useState<DialogueState | null>(null);
-  const [inputText, setInputText] = useState('');
+
+  // ── 圆桌核心状态 ──
+  const [sageOrder, setSageOrder] = useState<SageId[]>([]);
+  const [currentSageIdx, setCurrentSageIdx] = useState(0);
+  const [userTurnsForCurrentSage, setUserTurnsForCurrentSage] = useState(0);
+  const [sageSummaries, setSageSummaries] = useState<RoundtableSageSummary[]>([]);
+  const [currentSageMessages, setCurrentSageMessages] = useState<RoundtableMessage[]>([]);
+
+  // 全部消息（含所有智者和切换卡片）
+  const [allMessages, setAllMessages] = useState<RoundtableMessage[]>([]);
+  const [suggestedResponses, setSuggestedResponses] = useState<string[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [streamingText, setStreamingText] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [inputText, setInputText] = useState('');
   const [useMock, setUseMock] = useState(false);
+  const [roundtableComplete, setRoundtableComplete] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const sessionId = useRef(`session-${Date.now()}`);
   const initCalled = useRef(false);
 
+  const currentSageId = sageOrder[currentSageIdx] || null;
+  const currentSage = currentSageId ? SAGE_MAP[currentSageId] : null;
+
+  // ── 自动滚动 ──
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [dialogue?.messages.length, streamingText]);
+  }, [allMessages.length, streamingText]);
 
+  // ── 初始化圆桌 ──
   useEffect(() => {
-    if (report && !dialogue && !initCalled.current) {
-      initCalled.current = true;
-      const initial = createInitialDialogue(report);
-      setDialogue(initial);
+    if (!topology || !report || initCalled.current) return;
+    initCalled.current = true;
+
+    const order = getRoundtableOrder(topology);
+    setSageOrder(order);
+
+    // 启动第一位智者
+    const firstSageId = order[0];
+    if (!firstSageId) return;
+
+    startSageRound(firstSageId, 0, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [topology, report]);
+
+  // ── 启动某位智者的圆桌回合 ──
+  const startSageRound = useCallback((sageId: SageId, sageIdx: number, prevSummaries: RoundtableSageSummary[]) => {
+    if (!report || !topology) return;
+
+    // 插入切换卡片
+    if (sageIdx > 0) {
+      const prevSage = sageOrder[sageIdx - 1];
+      const prevName = prevSage ? SAGE_MAP[prevSage].name : '';
+      const transitionMsg: RoundtableMessage = {
+        id: `transition-${sageIdx}`,
+        role: 'ai',
+        content: `__TRANSITION__`,
+        timestamp: Date.now(),
+        sageId: sageId,
+        metadata: { phase: 'observation' },
+      };
+      // Store prevName in a data attribute by encoding in content
+      transitionMsg.content = `__TRANSITION__${prevName}__TO__${SAGE_MAP[sageId].name}`;
+      setAllMessages(prev => [...prev, transitionMsg]);
+    }
+
+    setCurrentSageMessages([]);
+    setUserTurnsForCurrentSage(0);
+    setIsStreaming(true);
+    setStreamingText('');
+
+    streamRoundtableSageInitial(
+      sageId,
+      report,
+      topology,
+      prevSummaries,
+      (token) => setStreamingText(prev => prev + token),
+      (fullText, suggestions) => {
+        setIsStreaming(false);
+        setStreamingText('');
+        const msg: RoundtableMessage = {
+          id: `sage-${sageId}-0`,
+          role: 'ai',
+          content: fullText,
+          timestamp: Date.now(),
+          sageId,
+          metadata: { phase: 'observation' },
+        };
+        setAllMessages(prev => [...prev, msg]);
+        setCurrentSageMessages(prev => [...prev, msg]);
+        setSuggestedResponses(suggestions);
+      },
+      (err) => {
+        console.warn('Roundtable AI failed, using mock:', err);
+        setIsStreaming(false);
+        setStreamingText('');
+        setUseMock(true);
+        const mock = getSageMockResponse(sageId, report, 0);
+        const msg: RoundtableMessage = {
+          id: `sage-${sageId}-0`,
+          role: 'ai',
+          content: mock.content,
+          timestamp: Date.now(),
+          sageId,
+          metadata: { phase: 'observation' },
+        };
+        setAllMessages(prev => [...prev, msg]);
+        setCurrentSageMessages(prev => [...prev, msg]);
+        setSuggestedResponses(mock.suggestions);
+        setError('AI 服务暂不可用，已切换为预设对话模式');
+      },
+    );
+  }, [report, topology, sageOrder]);
+
+  // ── 发送消息 ──
+  const handleSend = useCallback((text: string) => {
+    if (!text.trim() || isStreaming || !currentSageId || !report || !topology) return;
+
+    const userMsg: RoundtableMessage = {
+      id: `user-${Date.now()}`,
+      role: 'user',
+      content: text.trim(),
+      timestamp: Date.now(),
+    };
+    setAllMessages(prev => [...prev, userMsg]);
+    setCurrentSageMessages(prev => [...prev, userMsg]);
+    setInputText('');
+    setSuggestedResponses([]);
+
+    const newUserTurns = userTurnsForCurrentSage + 1;
+    setUserTurnsForCurrentSage(newUserTurns);
+
+    // 检查是否该切换到下一位智者
+    if (newUserTurns >= ROUNDTABLE_TURNS_PER_SAGE) {
+      // 当前智者回最后一轮，然后切换
       setIsStreaming(true);
       setStreamingText('');
 
-      streamInitialMessage(
-        report,
-        (token) => setStreamingText(prev => prev + token),
-        (fullText, suggestions) => {
-          setIsStreaming(false);
-          setStreamingText('');
-          setDialogue(prev => prev ? {
-            ...prev,
-            messages: [...prev.messages, {
-              id: 'ai-0', role: 'ai', content: fullText,
-              timestamp: Date.now(), metadata: { phase: 'observation' },
-            }],
-            suggestedResponses: suggestions,
-          } : prev);
-        },
-        (err) => {
-          console.warn('AI streaming failed, falling back to mock:', err);
-          setIsStreaming(false);
-          setStreamingText('');
-          setUseMock(true);
-          const mock = getMockResponse(report, 0);
-          setDialogue(prev => prev ? {
-            ...prev,
-            messages: [...prev.messages, {
-              id: 'ai-0', role: 'ai', content: mock.content,
-              timestamp: Date.now(), metadata: { phase: mock.phase as 'observation' },
-            }],
-            suggestedResponses: mock.suggestions,
-          } : prev);
-          setError('AI 服务暂不可用，已切换为预设对话模式');
-        },
-      );
-    }
-  }, [report, dialogue]);
-
-  const saveToInsforge = useCallback((state: DialogueState) => {
-    saveDialogue({
-      session_id: sessionId.current, scores: {},
-      messages: state.messages.map(m => ({
-        role: m.role, content: m.content,
-        timestamp: new Date(m.timestamp).toISOString(),
-      })),
-      phase: state.phase, completed: state.phase === 'complete',
-    });
-  }, []);
-
-  const handleSend = useCallback((text: string) => {
-    if (!text.trim() || !dialogue || !report || isStreaming || dialogue.phase === 'complete') return;
-    setInputText('');
-    setError(null);
-    const newTurn = dialogue.turnCount + 1;
-    const userMsg: DialogueMessage = {
-      id: `u-${newTurn}`, role: 'user', content: text, timestamp: Date.now(),
-    };
-    const updatedDialogue: DialogueState = {
-      ...dialogue, messages: [...dialogue.messages, userMsg],
-      turnCount: newTurn, suggestedResponses: [],
-    };
-    setDialogue(updatedDialogue);
-
-    if (useMock) {
+      const replyFn = useMock ? handleMockReply : handleAIReply;
+      replyFn(currentSageId, text.trim(), newUserTurns, true);
+    } else {
+      // 还在当前智者回合内
       setIsStreaming(true);
-      const mock = getMockResponse(report, newTurn);
-      const mockText = mock.content;
-      let charIndex = 0;
-      const interval = setInterval(() => {
-        charIndex += 2 + Math.floor(Math.random() * 3);
-        if (charIndex >= mockText.length) {
-          clearInterval(interval);
-          setIsStreaming(false);
-          setStreamingText('');
-          const finalDialogue: DialogueState = {
-            ...updatedDialogue,
-            messages: [...updatedDialogue.messages, {
-              id: `ai-${newTurn}`, role: 'ai', content: mockText,
-              timestamp: Date.now(), metadata: { phase: mock.phase as 'observation' },
-            }],
-            phase: mock.phase, suggestedResponses: mock.suggestions,
-          };
-          setDialogue(finalDialogue);
-          saveToInsforge(finalDialogue);
-        } else {
-          setStreamingText(mockText.slice(0, charIndex));
+      setStreamingText('');
+
+      const replyFn = useMock ? handleMockReply : handleAIReply;
+      replyFn(currentSageId, text.trim(), newUserTurns, false);
+    }
+  }, [isStreaming, currentSageId, report, topology, userTurnsForCurrentSage, useMock, currentSageMessages, sageSummaries, currentSageIdx, sageOrder]);
+
+  // ── AI 回复 ──
+  const handleAIReply = useCallback((sageId: SageId, userText: string, turnCount: number, shouldTransition: boolean) => {
+    if (!report || !topology) return;
+
+    // Build history from currentSageMessages (only for this sage's round)
+    const history = [...currentSageMessages];
+
+    streamRoundtableSageResponse(
+      sageId,
+      report,
+      topology,
+      sageSummaries,
+      history,
+      userText,
+      turnCount,
+      (token) => setStreamingText(prev => prev + token),
+      (fullText, suggestions) => {
+        setIsStreaming(false);
+        setStreamingText('');
+        const msg: RoundtableMessage = {
+          id: `sage-${sageId}-${turnCount}`,
+          role: 'ai',
+          content: fullText,
+          timestamp: Date.now(),
+          sageId,
+          metadata: { phase: 'observation' },
+        };
+        setAllMessages(prev => [...prev, msg]);
+        setCurrentSageMessages(prev => [...prev, msg]);
+        setSuggestedResponses(suggestions);
+
+        if (shouldTransition) {
+          transitionToNextSage(sageId, msg);
         }
-      }, 30);
+      },
+      (err) => {
+        console.warn('AI reply failed:', err);
+        handleMockReply(sageId, userText, turnCount, shouldTransition);
+      },
+    );
+  }, [report, topology, sageSummaries, currentSageMessages]);
+
+  // ── Mock 回复 ──
+  const handleMockReply = useCallback((sageId: SageId, _userText: string, turnCount: number, shouldTransition: boolean) => {
+    if (!report) return;
+
+    const mock = getSageMockResponse(sageId, report, turnCount);
+    const msg: RoundtableMessage = {
+      id: `sage-${sageId}-${turnCount}`,
+      role: 'ai',
+      content: mock.content,
+      timestamp: Date.now(),
+      sageId,
+      metadata: { phase: 'observation' },
+    };
+    setIsStreaming(false);
+    setStreamingText('');
+    setAllMessages(prev => [...prev, msg]);
+    setCurrentSageMessages(prev => [...prev, msg]);
+    setSuggestedResponses(mock.suggestions);
+
+    if (shouldTransition) {
+      transitionToNextSage(sageId, msg);
+    }
+  }, [report]);
+
+  // ── 切换到下一位智者 ──
+  const transitionToNextSage = useCallback((completedSageId: SageId, _lastMsg: RoundtableMessage) => {
+    // 生成当前智者的摘要
+    const allCurrent = [...currentSageMessages];
+    const summary = summarizeSageRound(completedSageId, allCurrent);
+    const newSummaries = [...sageSummaries, summary];
+    setSageSummaries(newSummaries);
+
+    const nextIdx = currentSageIdx + 1;
+    if (nextIdx >= sageOrder.length) {
+      // 圆桌结束
+      setRoundtableComplete(true);
       return;
     }
 
-    setIsStreaming(true);
-    setStreamingText('');
-    streamResponse(
-      report, dialogue.messages, text, newTurn,
-      (token) => setStreamingText(prev => prev + token),
-      (fullText, suggestions, phase) => {
-        setIsStreaming(false);
-        setStreamingText('');
-        const finalDialogue: DialogueState = {
-          ...updatedDialogue,
-          messages: [...updatedDialogue.messages, {
-            id: `ai-${newTurn}`, role: 'ai', content: fullText,
-            timestamp: Date.now(), metadata: { phase: phase as 'observation' },
-          }],
-          phase, suggestedResponses: suggestions,
-        };
-        setDialogue(finalDialogue);
-        saveToInsforge(finalDialogue);
-      },
-      (err) => {
-        console.error('AI response error:', err);
-        setIsStreaming(false);
-        setStreamingText('');
-        setError('AI 回复失败，正在使用预设回复...');
-        setUseMock(true);
-        const mock = getMockResponse(report, newTurn);
-        const finalDialogue: DialogueState = {
-          ...updatedDialogue,
-          messages: [...updatedDialogue.messages, {
-            id: `ai-${newTurn}`, role: 'ai', content: mock.content,
-            timestamp: Date.now(), metadata: { phase: mock.phase as 'observation' },
-          }],
-          phase: mock.phase, suggestedResponses: mock.suggestions,
-        };
-        setDialogue(finalDialogue);
-      },
-    );
-  }, [dialogue, report, isStreaming, useMock, saveToInsforge]);
+    setCurrentSageIdx(nextIdx);
+    const nextSageId = sageOrder[nextIdx];
 
-  // ── Render helpers ──
-  const renderMarkdown = (text: string) =>
-    text.split('**').map((part, i) =>
-      i % 2 === 1
-        ? <strong key={i} style={{ color: '#64FFDA' }}>{part}</strong>
-        : <span key={i}>{part}</span>
-    );
+    // 延迟启动下一位智者（给用户喘息时间）
+    setTimeout(() => {
+      startSageRound(nextSageId, nextIdx, newSummaries);
+    }, 1500);
+  }, [currentSageMessages, sageSummaries, currentSageIdx, sageOrder, startSageRound]);
 
-  // No report state
-  if (!report) {
+  // ── 无数据 fallback ──
+  if (!topology || !report) {
     return (
       <div style={{
-        minHeight: '100vh', display: 'flex', flexDirection: 'column',
-        alignItems: 'center', justifyContent: 'center', padding: '24px',
-        textAlign: 'center',
-        background: 'linear-gradient(180deg, #0a0a1a 0%, #0f0c29 50%, #1a1a2e 100%)',
+        minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center',
+        background: 'var(--bg-primary)', color: 'var(--text-primary)', flexDirection: 'column', gap: 16,
       }}>
-        <div style={{ fontSize: 64, marginBottom: 24 }}>🏛️</div>
-        <h2 style={{
-          fontSize: 28, fontWeight: 700, marginBottom: 12,
-          fontFamily: 'var(--font-serif)',
-          background: 'linear-gradient(135deg, #BB86FC, #64FFDA)',
-          WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
-        }}>苏格拉底对话</h2>
-        <p style={{ fontSize: 14, color: 'var(--text-secondary)', marginBottom: 24, maxWidth: 400 }}>
-          需要先完成至少 2 个维度的测评并生成画像报告，才能开始对话。
-        </p>
-        <button
-          onClick={() => navigate('/assessment')}
-          style={{
-            background: 'linear-gradient(135deg, #7C4DFF, #E040FB)',
-            color: '#fff', border: 'none', borderRadius: 12,
-            padding: '14px 32px', fontSize: 14, fontWeight: 600, cursor: 'pointer',
-          }}
-        >前往评估 →</button>
+        <p style={{ fontSize: 48 }}>🏛️</p>
+        <h2 style={{ fontSize: 20 }}>需要先完成测评</h2>
+        <p style={{ fontSize: 14, color: 'var(--text-secondary)' }}>完成所有维度的测评后，智者圆桌将为你开启</p>
+        <button onClick={() => navigate('/')} style={{
+          marginTop: 12, padding: '10px 24px', borderRadius: 12, fontSize: 14,
+          background: 'linear-gradient(135deg, #7C4DFF, #E040FB)',
+          color: '#fff', border: 'none', cursor: 'pointer',
+        }}>返回首页</button>
       </div>
     );
   }
 
-  if (!dialogue) return null;
+  // ── 清理内容（移除 suggestions 块残留） ──
+  const cleanContent = (text: string) => text
+    .replace(/```suggestions[\s\S]*?```/g, '')
+    .replace(/```suggestions[\s\S]*/g, '')
+    .trim();
 
-  const phaseInfo = PHASE_LABELS[dialogue.phase] || PHASE_LABELS.observation;
-  const phases = ['observation', 'probing', 'contradiction', 'integration'];
-  const currentPhaseIndex = phases.indexOf(dialogue.phase);
+  // ── 渲染消息 ──
+  const renderMessage = (msg: RoundtableMessage, index: number) => {
+    // 切换卡片
+    if (msg.content.startsWith('__TRANSITION__')) {
+      const parts = msg.content.replace('__TRANSITION__', '').split('__TO__');
+      const fromName = parts[0] || '';
+      const toName = parts[1] || '';
+      const toSage = msg.sageId ? SAGE_MAP[msg.sageId] : null;
+
+      return (
+        <motion.div
+          key={msg.id}
+          initial={{ opacity: 0, scale: 0.9 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.5 }}
+          style={{
+            margin: '24px auto', padding: '16px 24px', maxWidth: 420,
+            textAlign: 'center', borderRadius: 16, position: 'relative',
+            background: `linear-gradient(135deg, ${toSage?.color || '#7C4DFF'}08, ${toSage?.color || '#7C4DFF'}15)`,
+            border: `1px solid ${toSage?.color || '#7C4DFF'}30`,
+          }}
+        >
+          <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 8 }}>
+            {fromName} 观察完毕
+          </div>
+          <div style={{ fontSize: 24, marginBottom: 6 }}>{toSage?.icon || '🔄'}</div>
+          <div style={{ fontSize: 15, fontWeight: 600, color: toSage?.color || '#E040FB' }}>
+            {toName} 接力发言
+          </div>
+          <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 6 }}>
+            {toSage?.description?.slice(0, 40)}…
+          </div>
+        </motion.div>
+      );
+    }
+
+    const isAI = msg.role === 'ai';
+    const sage = msg.sageId ? SAGE_MAP[msg.sageId] : null;
+
+    return (
+      <motion.div
+        key={msg.id}
+        initial={{ opacity: 0, y: 16 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3, delay: index * 0.05 }}
+        style={{
+          display: 'flex', gap: 12, marginBottom: 16,
+          flexDirection: isAI ? 'row' : 'row-reverse',
+        }}
+      >
+        {/* 智者头像 */}
+        {isAI && sage && (
+          <div style={{
+            width: 36, height: 36, borderRadius: '50%', flexShrink: 0,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            background: `${sage.color}20`, border: `1px solid ${sage.color}40`,
+            fontSize: 18,
+          }}>
+            {sage.icon}
+          </div>
+        )}
+
+        <div style={{ maxWidth: '75%' }}>
+          {/* 智者名称 */}
+          {isAI && sage && (
+            <div style={{
+              fontSize: 11, fontWeight: 600, marginBottom: 4,
+              color: sage.color, letterSpacing: '0.5px',
+            }}>
+              {sage.icon} {sage.name}
+            </div>
+          )}
+
+          {/* 消息气泡 */}
+          <div style={{
+            padding: '12px 16px', borderRadius: isAI ? '4px 16px 16px 16px' : '16px 4px 16px 16px',
+            fontSize: 14, lineHeight: 1.7, whiteSpace: 'pre-wrap', wordBreak: 'break-word',
+            background: isAI
+              ? `linear-gradient(135deg, ${sage?.color || '#E040FB'}08, ${sage?.color || '#E040FB'}15)`
+              : 'rgba(255,255,255,0.06)',
+            border: isAI
+              ? `1px solid ${sage?.color || '#E040FB'}20`
+              : '1px solid rgba(255,255,255,0.08)',
+            color: 'var(--text-primary)',
+          }}
+            dangerouslySetInnerHTML={{
+              __html: cleanContent(msg.content || '')
+                .replace(/\*\*(.+?)\*\*/g, '<strong style="color:' + (sage?.color || '#E040FB') + '">$1</strong>')
+                .replace(/\n/g, '<br/>'),
+            }}
+          />
+        </div>
+      </motion.div>
+    );
+  };
 
   return (
     <div style={{
       minHeight: '100vh', display: 'flex', flexDirection: 'column',
-      maxWidth: 720, margin: '0 auto',
-      background: 'linear-gradient(180deg, #0a0a1a 0%, #0f0c29 100%)',
+      background: 'var(--bg-primary)',
     }}>
-      {/* ── Header ── */}
+      {/* ── 顶部圆桌进度条 ── */}
       <div style={{
-        padding: '16px 20px', display: 'flex', alignItems: 'center',
-        justifyContent: 'space-between',
-        borderBottom: '1px solid rgba(255,255,255,0.06)',
+        padding: '16px 20px 12px', borderBottom: '1px solid rgba(255,255,255,0.06)',
         background: 'rgba(0,0,0,0.3)', backdropFilter: 'blur(12px)',
         position: 'sticky', top: 0, zIndex: 10,
       }}>
-        <button
-          onClick={() => navigate('/')}
-          style={{
-            display: 'flex', alignItems: 'center', gap: 6,
-            fontSize: 13, color: 'var(--text-tertiary)',
-            background: 'none', border: 'none', cursor: 'pointer',
-          }}
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
-          主页
-        </button>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span>{phaseInfo.icon}</span>
-          <span style={{
-            fontSize: 11, padding: '4px 10px', borderRadius: 20,
-            background: `${phaseInfo.color}15`, color: phaseInfo.color,
+        {/* 标题 */}
+        <div style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          marginBottom: 12,
+        }}>
+          <button onClick={() => navigate(-1)} style={{
+            background: 'none', border: 'none', color: 'var(--text-secondary)',
+            cursor: 'pointer', fontSize: 13, display: 'flex', alignItems: 'center', gap: 4,
           }}>
-            {phaseInfo.label}阶段 · 第{dialogue.turnCount + 1}轮
-          </span>
-          <span style={{
-            fontSize: 10, padding: '3px 8px', borderRadius: 12,
-            background: useMock ? 'rgba(255,215,0,0.1)' : 'rgba(100,255,218,0.1)',
-            color: useMock ? '#FFD54F' : '#64FFDA',
-          }}>
-            {useMock ? '预设模式' : 'AI 驱动'}
-          </span>
+            ← 返回
+          </button>
+          <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)' }}>
+            🏛️ 智者圆桌
+          </div>
+          <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
+            {currentSageIdx + 1}/{sageOrder.length}
+          </div>
         </div>
 
-        <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
-          {dialogue.messages.filter(m => m.role === 'user').length} 轮
-        </span>
+        {/* 智者进度芯片 */}
+        <div style={{
+          display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 4,
+          scrollbarWidth: 'none',
+        }}>
+          {sageOrder.map((sageId, idx) => {
+            const sage = SAGE_MAP[sageId];
+            const isActive = idx === currentSageIdx;
+            const isDone = idx < currentSageIdx;
+            const isFuture = idx > currentSageIdx;
+
+            return (
+              <div
+                key={sageId}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 5,
+                  padding: isActive ? '6px 14px' : '6px 10px',
+                  borderRadius: 20, fontSize: 12, fontWeight: isActive ? 600 : 400,
+                  whiteSpace: 'nowrap', flexShrink: 0,
+                  transition: 'all 0.3s ease',
+                  background: isActive
+                    ? `${sage.color}20`
+                    : isDone
+                      ? 'rgba(100,255,218,0.08)'
+                      : 'rgba(255,255,255,0.03)',
+                  border: isActive
+                    ? `1.5px solid ${sage.color}60`
+                    : isDone
+                      ? '1px solid rgba(100,255,218,0.2)'
+                      : '1px solid rgba(255,255,255,0.06)',
+                  color: isActive
+                    ? sage.color
+                    : isDone
+                      ? '#64FFDA'
+                      : 'var(--text-tertiary)',
+                  opacity: isFuture ? 0.5 : 1,
+                  transform: isActive ? 'scale(1.05)' : 'scale(1)',
+                }}
+              >
+                <span style={{ fontSize: isActive ? 16 : 13 }}>{isDone ? '✓' : sage.icon}</span>
+                {(isActive || isDone) && <span>{sage.name}</span>}
+              </div>
+            );
+          })}
+        </div>
       </div>
 
-      {/* ── Phase progress bar ── */}
-      <div style={{ display: 'flex', gap: 4, padding: '12px 20px 8px' }}>
-        {phases.map((phase, i) => (
-          <div key={phase} style={{
-            flex: 1, height: 3, borderRadius: 2,
-            background: i <= currentPhaseIndex
-              ? PHASE_LABELS[phase].color
-              : 'rgba(255,255,255,0.05)',
-            opacity: i <= currentPhaseIndex ? 0.8 : 1,
-            transition: 'background 0.4s',
-          }} />
-        ))}
-      </div>
-
-      {/* ── Error banner ── */}
-      <AnimatePresence>
-        {error && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            style={{
-              margin: '0 20px 8px', padding: '10px 14px', borderRadius: 10,
-              fontSize: 12, background: 'rgba(255,215,0,0.08)',
-              color: '#FFD54F', display: 'flex', alignItems: 'center', gap: 8,
-            }}
-          >
-            ⚠️ {error}
-            <button
-              onClick={() => setError(null)}
-              style={{
-                marginLeft: 'auto', background: 'none', border: 'none',
-                color: '#FFD54F', cursor: 'pointer', fontSize: 11, textDecoration: 'underline',
-              }}
-            >关闭</button>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* ── Messages ── */}
-      <div style={{ flex: 1, overflowY: 'auto', padding: '16px 20px' }}>
-        {dialogue.messages.map((msg) => (
-          <motion.div
-            key={msg.id}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            style={{
-              display: 'flex',
-              justifyContent: msg.role === 'user' ? 'flex-end' : 'flex-start',
-              marginBottom: 16,
-            }}
-          >
-            <div style={{ maxWidth: '85%' }}>
-              {/* AI avatar row */}
-              {msg.role === 'ai' && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                  <span style={{
-                    width: 28, height: 28, borderRadius: 8,
-                    background: 'rgba(187,134,252,0.12)',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: 14,
-                  }}>🏛️</span>
-                  <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>苏格拉底</span>
-                  {msg.metadata?.phase && PHASE_LABELS[msg.metadata.phase] && (
-                    <span style={{
-                      fontSize: 10, padding: '2px 8px', borderRadius: 8,
-                      background: `${PHASE_LABELS[msg.metadata.phase].color}12`,
-                      color: PHASE_LABELS[msg.metadata.phase].color,
-                    }}>
-                      {PHASE_LABELS[msg.metadata.phase].label}
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {/* Message bubble */}
-              <div style={{
-                padding: '14px 18px', borderRadius: 16,
-                fontSize: 14, lineHeight: 1.7,
-                whiteSpace: 'pre-wrap',
-                background: msg.role === 'user'
-                  ? 'linear-gradient(135deg, rgba(100,255,218,0.12), rgba(187,134,252,0.12))'
-                  : 'rgba(255,255,255,0.03)',
-                border: msg.role === 'user'
-                  ? '1px solid rgba(100,255,218,0.15)'
-                  : '1px solid rgba(255,255,255,0.06)',
-                color: msg.role === 'user' ? 'var(--text-primary)' : 'var(--text-secondary)',
-                borderBottomRightRadius: msg.role === 'user' ? 4 : 16,
-                borderBottomLeftRadius: msg.role === 'ai' ? 4 : 16,
-              }}>
-                {renderMarkdown(msg.content)}
-              </div>
-            </div>
-          </motion.div>
-        ))}
-
-        {/* Streaming text */}
-        {isStreaming && streamingText && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-            style={{ display: 'flex', justifyContent: 'flex-start', marginBottom: 16 }}>
-            <div style={{ maxWidth: '85%' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                <span style={{
-                  width: 28, height: 28, borderRadius: 8,
-                  background: 'rgba(187,134,252,0.12)',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  fontSize: 14,
-                }}>🏛️</span>
-                <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>苏格拉底</span>
-                <span style={{ fontSize: 10, color: '#64FFDA' }}>正在思考…</span>
-              </div>
-              <div style={{
-                padding: '14px 18px', borderRadius: 16, borderBottomLeftRadius: 4,
-                fontSize: 14, lineHeight: 1.7, whiteSpace: 'pre-wrap',
-                background: 'rgba(255,255,255,0.03)',
-                border: '1px solid rgba(255,255,255,0.06)',
-                color: 'var(--text-secondary)',
-              }}>
-                {renderMarkdown(streamingText)}
-                <span style={{
-                  display: 'inline-block', width: 2, height: 16,
-                  marginLeft: 2, background: '#64FFDA',
-                  animation: 'blink 1s step-end infinite',
-                }} />
-              </div>
-            </div>
-          </motion.div>
+      {/* ── 消息流 ── */}
+      <div style={{ flex: 1, overflowY: 'auto', padding: '20px 16px' }}>
+        {/* 开场横幅 */}
+        {allMessages.length === 0 && !isStreaming && (
+          <div style={{
+            textAlign: 'center', padding: '40px 20px', color: 'var(--text-secondary)',
+          }}>
+            <p style={{ fontSize: 40, marginBottom: 12 }}>🏛️</p>
+            <p style={{ fontSize: 16, fontWeight: 600 }}>智者圆桌即将开始</p>
+            <p style={{ fontSize: 13, marginTop: 8, color: 'var(--text-tertiary)' }}>
+              {sageOrder.length} 位智者将依次从不同视角解读你的拓扑画像
+            </p>
+          </div>
         )}
 
-        {/* Typing dots */}
         <AnimatePresence>
-          {isStreaming && !streamingText && (
-            <motion.div
-              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 0' }}
-            >
-              <span style={{
-                width: 28, height: 28, borderRadius: 8,
-                background: 'rgba(187,134,252,0.12)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontSize: 14,
-              }}>🏛️</span>
-              <div style={{ display: 'flex', gap: 4 }}>
-                {[0, 1, 2].map(i => (
-                  <div key={i} style={{
-                    width: 6, height: 6, borderRadius: '50%',
-                    background: '#64FFDA',
-                    animation: `pulse 1.2s ease-in-out ${i * 0.2}s infinite`,
-                  }} />
-                ))}
-              </div>
-              <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>AI 正在构思…</span>
-            </motion.div>
-          )}
+          {allMessages.map((msg, i) => renderMessage(msg, i))}
         </AnimatePresence>
+
+        {/* streaming 气泡 */}
+        {isStreaming && streamingText && currentSage && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            style={{ display: 'flex', gap: 12, marginBottom: 16 }}
+          >
+            <div style={{
+              width: 36, height: 36, borderRadius: '50%', flexShrink: 0,
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              background: `${currentSage.color}20`, border: `1px solid ${currentSage.color}40`,
+              fontSize: 18,
+            }}>
+              {currentSage.icon}
+            </div>
+            <div style={{ maxWidth: '75%' }}>
+              <div style={{
+                fontSize: 11, fontWeight: 600, marginBottom: 4,
+                color: currentSage.color, letterSpacing: '0.5px',
+              }}>
+                {currentSage.icon} {currentSage.name}
+                <span style={{ marginLeft: 8, opacity: 0.6, fontSize: 10 }}>正在思考…</span>
+              </div>
+              <div style={{
+                padding: '12px 16px', borderRadius: '4px 16px 16px 16px',
+                fontSize: 14, lineHeight: 1.7, whiteSpace: 'pre-wrap',
+                background: `linear-gradient(135deg, ${currentSage.color}08, ${currentSage.color}15)`,
+                border: `1px solid ${currentSage.color}20`,
+                color: 'var(--text-primary)',
+              }}
+                dangerouslySetInnerHTML={{
+                  __html: cleanContent(streamingText)
+                    .replace(/\*\*(.+?)\*\*/g, '<strong style="color:' + currentSage.color + '">$1</strong>')
+                    .replace(/\n/g, '<br/>'),
+                }}
+              />
+            </div>
+          </motion.div>
+        )}
+
+        {/* streaming loading 指示 */}
+        {isStreaming && !streamingText && currentSage && (
+          <div style={{
+            display: 'flex', gap: 12, marginBottom: 16, alignItems: 'center',
+          }}>
+            <div style={{
+              width: 36, height: 36, borderRadius: '50%', flexShrink: 0,
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              background: `${currentSage.color}20`, border: `1px solid ${currentSage.color}40`,
+              fontSize: 18, animation: 'pulse 1.5s ease-in-out infinite',
+            }}>
+              {currentSage.icon}
+            </div>
+            <div style={{
+              fontSize: 13, color: currentSage.color, opacity: 0.7,
+            }}>
+              {currentSage.name} 正在组织观察…
+            </div>
+          </div>
+        )}
+
+        {error && (
+          <div style={{
+            margin: '8px 0', padding: '8px 14px', borderRadius: 8,
+            fontSize: 12, background: 'rgba(255,107,107,0.1)',
+            border: '1px solid rgba(255,107,107,0.2)', color: '#FF6B6B',
+          }}>⚠️ {error}</div>
+        )}
 
         <div ref={messagesEndRef} />
       </div>
 
-      {/* ── Suggested responses ── */}
-      {dialogue.suggestedResponses.length > 0 && !isStreaming && (
-        <div style={{ padding: '8px 20px 4px' }}>
+      {/* ── 建议回复 ── */}
+      {suggestedResponses.length > 0 && !isStreaming && !roundtableComplete && (
+        <div style={{
+          padding: '12px 16px', borderTop: '1px solid rgba(255,255,255,0.04)',
+        }}>
           <p style={{ fontSize: 11, color: 'var(--text-tertiary)', marginBottom: 8 }}>建议回复:</p>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            {dialogue.suggestedResponses.map((suggestion, i) => (
-              <motion.button
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {suggestedResponses.map((s, i) => (
+              <button
                 key={i}
-                initial={{ opacity: 0, y: 5 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: i * 0.08 }}
-                onClick={() => handleSend(suggestion)}
+                onClick={() => handleSend(s)}
                 style={{
-                  fontSize: 12, padding: '8px 16px', borderRadius: 20,
-                  background: 'rgba(255,255,255,0.03)',
-                  border: '1px solid rgba(255,255,255,0.08)',
-                  color: 'var(--text-secondary)', cursor: 'pointer',
-                  transition: 'all 0.2s',
+                  padding: '8px 14px', borderRadius: 20, fontSize: 12,
+                  background: `${currentSage?.color || '#E040FB'}10`,
+                  border: `1px solid ${currentSage?.color || '#E040FB'}30`,
+                  color: currentSage?.color || '#E040FB',
+                  cursor: 'pointer', transition: 'all 0.2s',
                 }}
-                onMouseEnter={e => {
-                  (e.currentTarget as HTMLElement).style.background = 'rgba(124,77,255,0.08)';
-                  (e.currentTarget as HTMLElement).style.borderColor = 'rgba(124,77,255,0.2)';
-                }}
-                onMouseLeave={e => {
-                  (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.03)';
-                  (e.currentTarget as HTMLElement).style.borderColor = 'rgba(255,255,255,0.08)';
-                }}
-              >
-                {suggestion}
-              </motion.button>
+              >{s}</button>
             ))}
           </div>
         </div>
       )}
 
-      {/* ── Input area ── */}
-      {dialogue.phase !== 'complete' ? (
+      {/* ── 底部输入区 / 完成状态 ── */}
+      {!roundtableComplete ? (
         <div style={{
-          padding: '16px 20px',
-          borderTop: '1px solid rgba(255,255,255,0.06)',
+          padding: '16px 16px 24px', borderTop: '1px solid rgba(255,255,255,0.06)',
           background: 'rgba(0,0,0,0.2)',
         }}>
-          <div style={{ display: 'flex', gap: 10 }}>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
             <input
-              type="text"
               value={inputText}
-              onChange={e => setInputText(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && handleSend(inputText)}
-              placeholder="说说你的想法…"
+              onChange={(e) => setInputText(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && handleSend(inputText)}
+              placeholder={currentSage ? `对 ${currentSage.name} 说…` : '说说你的想法…'}
               disabled={isStreaming}
               style={{
                 flex: 1, padding: '12px 18px', borderRadius: 14,
                 fontSize: 14, background: 'rgba(255,255,255,0.04)',
-                border: '1px solid rgba(255,255,255,0.08)',
+                border: `1px solid ${currentSage?.color || '#fff'}15`,
                 color: 'var(--text-primary)', outline: 'none',
               }}
             />
@@ -489,7 +606,7 @@ export default function SocraticDialoguePage() {
               style={{
                 padding: '12px 24px', borderRadius: 14,
                 fontSize: 14, fontWeight: 600,
-                background: 'linear-gradient(135deg, #7C4DFF, #E040FB)',
+                background: `linear-gradient(135deg, ${currentSage?.color || '#E040FB'}CC, ${currentSage?.color || '#E040FB'})`,
                 color: '#fff', border: 'none', cursor: 'pointer',
                 opacity: !inputText.trim() || isStreaming ? 0.4 : 1,
                 transition: 'opacity 0.2s',
@@ -500,7 +617,13 @@ export default function SocraticDialoguePage() {
             fontSize: 11, marginTop: 8, textAlign: 'center',
             color: 'var(--text-tertiary)',
           }}>
-            {useMock ? '📝 预设对话模式 · 点击建议回复或自由输入' : '🤖 AI 驱动 · 每次回复实时生成'}
+            {currentSage && (
+              <>
+                {currentSage.icon} {currentSage.name} ·
+                {useMock ? ' 预设对话模式' : ' AI 驱动'} ·
+                轮次 {userTurnsForCurrentSage}/{ROUNDTABLE_TURNS_PER_SAGE}
+              </>
+            )}
           </p>
         </div>
       ) : (
@@ -509,36 +632,62 @@ export default function SocraticDialoguePage() {
           borderTop: '1px solid rgba(255,255,255,0.06)',
           background: 'rgba(0,0,0,0.2)',
         }}>
-          <p style={{ fontSize: 14, color: 'var(--text-secondary)', marginBottom: 16 }}>
-            对话已完成。感谢你的深度参与 ✨
+          <p style={{ fontSize: 40, marginBottom: 12 }}>✨</p>
+          <p style={{ fontSize: 16, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 8 }}>
+            智者圆桌讨论完成
           </p>
-          <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
+          <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 20 }}>
+            {sageSummaries.length} 位智者从不同视角剖析了你的拓扑画像
+          </p>
+          <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
             <button
-              onClick={() => navigate('/report')}
+              onClick={() => navigate('/')}
               style={{
                 padding: '10px 24px', borderRadius: 12, fontSize: 13,
                 background: 'rgba(255,255,255,0.04)',
                 border: '1px solid rgba(255,255,255,0.08)',
                 color: 'var(--text-secondary)', cursor: 'pointer',
               }}
-            >返回画像</button>
+            >返回首页</button>
             <button
-              onClick={() => {
-                initCalled.current = false;
-                setDialogue(null);
-                setUseMock(false);
-                setError(null);
-                sessionId.current = `session-${Date.now()}`;
-              }}
+              onClick={() => navigate('/forge')}
               style={{
                 padding: '10px 24px', borderRadius: 12, fontSize: 13,
                 background: 'linear-gradient(135deg, #7C4DFF, #E040FB)',
                 color: '#fff', border: 'none', cursor: 'pointer',
               }}
-            >重新开始对话</button>
+            >进入锻造炉 →</button>
+            <button
+              onClick={() => {
+                initCalled.current = false;
+                setAllMessages([]);
+                setCurrentSageIdx(0);
+                setSageSummaries([]);
+                setRoundtableComplete(false);
+                setUseMock(false);
+                setError(null);
+                const order = getRoundtableOrder(topology!);
+                setSageOrder(order);
+                startSageRound(order[0], 0, []);
+              }}
+              style={{
+                padding: '10px 24px', borderRadius: 12, fontSize: 13,
+                background: 'rgba(100,255,218,0.08)',
+                border: '1px solid rgba(100,255,218,0.2)',
+                color: '#64FFDA', cursor: 'pointer',
+              }}
+            >重新开始圆桌</button>
           </div>
         </div>
       )}
+
+      {/* pulse 动画 */}
+      <style>{`
+        @keyframes pulse {
+          0%, 100% { opacity: 1; transform: scale(1); }
+          50% { opacity: 0.6; transform: scale(0.95); }
+        }
+      `}</style>
     </div>
   );
 }

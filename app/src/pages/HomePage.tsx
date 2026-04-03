@@ -1,19 +1,11 @@
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { DIMENSIONS } from '../data/dimensions';
+import { motion } from '../lib/motion-lite';
 import { useAssessmentStore } from '../store';
-import { DIMENSION_ICONS, IconContainer } from '../components/DimensionIcons';
+import { SAGE_DEFINITIONS } from '../data/sages';
+import DailyMicroSampleCard from '../components/DailyMicroSampleCard';
+import EasterEggReveal from '../components/EasterEggReveal';
 
-/* ── Image Mappings ── */
-const DIMENSION_IMAGES: Record<string, string> = {
-  cognitive: '/images/dim-cognitive.png',
-  personality: '/images/dim-personality.png',
-  emotion: '/images/dim-emotion.png',
-  motivation: '/images/dim-motivation.png',
-  social: '/images/dim-social.png',
-  aesthetic: '/images/dim-aesthetic.png',
-  worldview: '/images/dim-worldview.png',
-};
+
 
 const PATH_IMAGES: Record<string, string> = {
   avg: '/images/path-immersive.png',
@@ -62,6 +54,182 @@ function CardImage({ src, opacity = 0.12 }: { src: string; opacity?: number }) {
   );
 }
 
+/* ── Unlocked Features Section ── */
+function UnlockedFeaturesSection() {
+  const sageSessions = useAssessmentStore(s => s.sageSessions);
+  const sageCompletedCount = Object.values(sageSessions).filter(s => s?.status === 'completed').length;
+
+  const features = [
+    {
+      to: '/report',
+      icon: '📊',
+      title: '拓扑画像报告',
+      desc: '跨维度融合分析，生成你独一无二的心理拓扑图——维度交互、化学反应、自我原型，一目了然。',
+      color: '#64FFDA',
+      gradient: 'linear-gradient(135deg, rgba(100,255,218,0.06), rgba(100,255,218,0.02))',
+      borderColor: 'rgba(100,255,218,0.12)',
+    },
+    {
+      to: '/dialogue',
+      icon: '🏛️',
+      title: '智者对话',
+      desc: '7 位智者从认知、价值、情绪、关系、创作、行动、产品设计等维度，与你展开深度苏格拉底式对话。',
+      color: '#BB86FC',
+      gradient: 'linear-gradient(135deg, rgba(187,134,252,0.06), rgba(187,134,252,0.02))',
+      borderColor: 'rgba(187,134,252,0.12)',
+      extra: (
+        <div style={{
+          display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 12,
+        }}>
+          {SAGE_DEFINITIONS.map(sage => {
+            const session = sageSessions[sage.id];
+            const done = session?.status === 'completed';
+            const active = session?.status === 'active';
+            return (
+              <div key={sage.id} style={{
+                display: 'flex', alignItems: 'center', gap: 3,
+                padding: '3px 8px', borderRadius: 10,
+                background: done ? `${sage.color}12` : active ? `${sage.color}08` : 'rgba(255,255,255,0.03)',
+                border: `1px solid ${done ? `${sage.color}25` : 'rgba(255,255,255,0.05)'}`,
+                fontSize: 11,
+              }}>
+                <span>{sage.icon}</span>
+                <span style={{ color: done ? sage.color : active ? sage.color : 'var(--text-tertiary)', fontWeight: done ? 600 : 400 }}>
+                  {sage.name}{done && ' ✓'}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      ),
+      badge: sageCompletedCount > 0 ? `${sageCompletedCount}/7` : undefined,
+    },
+    {
+      to: '/forge',
+      icon: '🔮',
+      title: '锻造炉',
+      desc: '将你的拓扑画像与现实需求碰撞，生成一份只属于你的行动蓝图——从个人定位到职业策略。',
+      color: '#FFD740',
+      gradient: 'linear-gradient(135deg, rgba(255,215,64,0.06), rgba(255,215,64,0.02))',
+      borderColor: 'rgba(255,215,64,0.12)',
+    },
+  ];
+
+  return (
+    <section style={{ maxWidth: '1120px', margin: '0 auto', padding: '0 1.5rem 3rem' }}>
+      {/* Section header */}
+      <motion.div
+        initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true }} transition={{ duration: 0.6 }}
+        style={{ textAlign: 'center', marginBottom: '2.5rem' }}
+      >
+        <div style={{
+          display: 'inline-flex', alignItems: 'center', gap: 8,
+          padding: '8px 22px', borderRadius: 999,
+          background: 'linear-gradient(135deg, rgba(187,134,252,0.08), rgba(100,255,218,0.06))',
+          border: '1px solid rgba(187,134,252,0.15)',
+          marginBottom: '1.5rem',
+        }}>
+          <span style={{ fontSize: 14 }}>✦</span>
+          <span style={{
+            fontSize: '0.78rem', fontWeight: 500, letterSpacing: '0.06em',
+            background: 'linear-gradient(135deg, #BB86FC, #64FFDA)',
+            WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
+          }}>
+            测评完成 · 深度探索已解锁
+          </span>
+        </div>
+        <h2 style={{
+          fontSize: 'clamp(1.5rem, 3vw, 2rem)', fontWeight: 700, marginBottom: '0.6rem',
+          fontFamily: 'var(--font-display)', letterSpacing: '-0.01em',
+        }}>
+          从了解自己到创造自己
+        </h2>
+        <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', fontWeight: 300, maxWidth: 500, margin: '0 auto' }}>
+          画像只是起点——智者对话、锻造炉帮你将洞察转化为行动
+        </p>
+      </motion.div>
+
+      {/* Feature cards */}
+      <motion.div
+        variants={staggerContainer} initial="initial" whileInView="animate" viewport={{ once: true }}
+        style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '20px' }}
+      >
+        {features.map((f) => (
+          <motion.div key={f.to} variants={staggerItem}>
+            <Link to={f.to} style={{ textDecoration: 'none', color: 'inherit', display: 'block', height: '100%' }}>
+              <motion.div
+                whileHover={{ y: -6, transition: { duration: 0.3 } }}
+                style={{
+                  padding: '30px 26px', height: '100%', borderRadius: 22,
+                  background: f.gradient,
+                  border: `1px solid ${f.borderColor}`,
+                  transition: 'all 0.4s cubic-bezier(0.4, 0, 0.2, 1)',
+                  cursor: 'pointer', position: 'relative', overflow: 'hidden',
+                }}
+              >
+                {/* Top glow line */}
+                <div style={{
+                  position: 'absolute', top: 0, left: '10%', right: '10%', height: 2,
+                  background: `linear-gradient(90deg, transparent, ${f.color}, transparent)`,
+                  opacity: 0.5,
+                }} />
+
+                {/* Badge */}
+                {f.badge && (
+                  <div style={{
+                    position: 'absolute', top: 16, right: 16,
+                    padding: '3px 10px', borderRadius: 12,
+                    background: `${f.color}15`, border: `1px solid ${f.color}25`,
+                    fontSize: '0.7rem', fontWeight: 600, color: f.color,
+                  }}>
+                    {f.badge}
+                  </div>
+                )}
+
+                <div style={{
+                  width: 48, height: 48, borderRadius: 14,
+                  background: `${f.color}0D`, border: `1px solid ${f.color}18`,
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  marginBottom: '16px', fontSize: 24,
+                  boxShadow: `0 0 20px ${f.color}10`,
+                }}>
+                  {f.icon}
+                </div>
+
+                <h3 style={{
+                  fontSize: '1.1rem', fontWeight: 700, marginBottom: '8px',
+                  fontFamily: 'var(--font-display)', color: f.color,
+                }}>
+                  {f.title}
+                </h3>
+                <p style={{
+                  color: 'var(--text-secondary)', fontSize: '0.82rem',
+                  lineHeight: 1.7, marginBottom: 0,
+                }}>
+                  {f.desc}
+                </p>
+
+                {/* Extra content (e.g., sage icons) */}
+                {f.extra}
+
+                {/* Arrow hint */}
+                <div style={{
+                  marginTop: 16, fontSize: '0.78rem', fontWeight: 500,
+                  color: f.color, opacity: 0.7,
+                  display: 'flex', alignItems: 'center', gap: 6,
+                }}>
+                  进入探索 <span style={{ transition: 'transform 0.3s' }}>→</span>
+                </div>
+              </motion.div>
+            </Link>
+          </motion.div>
+        ))}
+      </motion.div>
+    </section>
+  );
+}
+
 export default function HomePage() {
   const completedDimensions = useAssessmentStore((s) => s.completedDimensions);
   const avgCompleted = useAssessmentStore((s) => s.avgCompleted);
@@ -76,10 +244,10 @@ export default function HomePage() {
       done: avgCompleted, color: '#E040FB',
     },
     {
-      to: '/assessment', key: 'assessment', title: '维度深潜', sub: '7 个维度 · 每维度 3-5 分钟',
+      to: '/assessment', key: 'assessment', title: '维度深潜', sub: '8 个维度 · 每维度 3-5 分钟',
       desc: '基于 35+ 专业心理量表的精选题目，深度评估每个维度的子层级。',
-      badges: [`${completedDimensions.length}/7 已完成`, 'WLEIS', 'ECR-R'],
-      done: completedDimensions.length >= 7, color: '#FFD700',
+      badges: [`${completedDimensions.length}/8 已完成`, 'WLEIS', 'ECR-R'],
+      done: completedDimensions.length >= 8, color: '#FFD700',
     },
     {
       to: '/games', key: 'games', title: '行为实验室', sub: '6 款认知 + 博弈游戏 · 各 1-2 分钟',
@@ -90,12 +258,13 @@ export default function HomePage() {
     {
       to: '/cat/full', key: 'cat', title: 'CAT 自适应', sub: '智能测评 · 8-20 题 · 约 3 分钟',
       desc: '基于 IRT 项目反应理论，系统根据回答实时调整难度，精确定位能力。',
-      badges: [`${Object.keys(catResponses).length}/7 已完成`, 'IRT/GRM', 'EAP'],
-      done: Object.keys(catResponses).length >= 7, color: '#FF80AB',
+      badges: [`${Object.keys(catResponses).length}/8 维度`, 'IRT/GRM', 'EAP'],
+      done: Object.keys(catResponses).length > 0, color: '#FF80AB',
     },
   ];
 
-  const hasProgress = completedDimensions.length > 0 || avgCompleted || gameResults.length > 0;
+  const allPathsCompleted = avgCompleted && completedDimensions.length >= 8 && gameResults.length >= 6 && Object.keys(catResponses).length > 0;
+  const hasProgress = completedDimensions.length > 0 || avgCompleted || gameResults.length > 0 || Object.keys(catResponses).length > 0;
 
   return (
     <div style={{ minHeight: '100vh', fontFamily: 'var(--font-sans)' }}>
@@ -142,7 +311,7 @@ export default function HomePage() {
             color: 'var(--accent-cyan)', marginBottom: '2.5rem',
             letterSpacing: '0.06em', fontWeight: 500,
           }}>
-            ✦ 7 维 × 35+ 专业量表 × AI 深度解读
+            ✦ 8 维 × 35+ 专业量表 × AI 深度解读
           </div>
 
           <h1 style={{
@@ -164,23 +333,10 @@ export default function HomePage() {
             color: 'var(--text-secondary)', maxWidth: '560px', margin: '0 auto 3rem',
             fontWeight: 300,
           }}>
-            基于 CHC 智力理论、Big Five 人格模型、Schwartz 价值环、依恋理论等心理学前沿框架，构建你独一无二的七维心理画像。
+            基于 CHC 智力理论、Big Five 人格模型、Schwartz 价值环、VIA 品格优势、依恋理论等心理学前沿框架，构建你独一无二的八维心理画像。
           </p>
 
-          <div style={{ display: 'flex', gap: '16px', justifyContent: 'center', flexWrap: 'wrap' }}>
-            <Link to="/avg/intro" className="btn-avg" style={{
-              padding: '16px 34px', fontSize: '0.95rem',
-              fontFamily: 'var(--font-sans)', fontWeight: 600,
-            }}>
-              开始沉浸式旅程
-            </Link>
-            <Link to="/assessment" className="btn-secondary" style={{
-              padding: '16px 30px', fontSize: '0.95rem',
-              fontFamily: 'var(--font-sans)', fontWeight: 500,
-            }}>
-              传统量表测评
-            </Link>
-          </div>
+
         </motion.div>
 
         {/* Scroll hint */}
@@ -189,7 +345,7 @@ export default function HomePage() {
           initial={{ opacity: 0 }} animate={{ opacity: 0.5 }} transition={{ delay: 2 }}
         >
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', fontSize: '0.72rem', letterSpacing: '3px' }}>
-            <span>探索七维</span>
+            <span>探索八维</span>
             <motion.span animate={{ y: [0, 6, 0] }} transition={{ repeat: Infinity, duration: 1.5 }}>↓</motion.span>
           </div>
         </motion.div>
@@ -233,6 +389,20 @@ export default function HomePage() {
                     opacity: p.done ? 0.7 : 0.3,
                   }} />
 
+                  {/* Completion badge */}
+                  {p.done && (
+                    <div style={{
+                      position: 'absolute', top: 16, right: 16, zIndex: 2,
+                      display: 'flex', alignItems: 'center', gap: 5,
+                      padding: '5px 14px', borderRadius: 20,
+                      background: `${p.color}15`,
+                      border: `1px solid ${p.color}30`,
+                      fontSize: '0.72rem', fontWeight: 600, color: p.color,
+                    }}>
+                      ✅ 已完成
+                    </div>
+                  )}
+
                   <div style={{ position: 'relative', zIndex: 1 }}>
                     {/* Icon + title */}
                     <div style={{
@@ -255,7 +425,6 @@ export default function HomePage() {
                       fontFamily: 'var(--font-display)',
                     }}>
                       {p.title}
-                      {p.done && <span style={{ color: p.color, fontSize: '0.75rem', marginLeft: '8px' }}>✓</span>}
                     </h3>
                     <p style={{ color: 'var(--text-secondary)', fontSize: '0.76rem', marginBottom: '12px', fontWeight: 400 }}>{p.sub}</p>
                     <p style={{ color: 'var(--text-tertiary)', fontSize: '0.82rem', lineHeight: 1.7, marginBottom: '16px' }}>{p.desc}</p>
@@ -272,24 +441,28 @@ export default function HomePage() {
         </motion.div>
       </section>
 
+      {/* ═══ Daily Micro Sample ═══ */}
+      <DailyMicroSampleCard />
+
+      {/* ═══ Easter Egg — unlocked when all 4 paths completed ═══ */}
+      {allPathsCompleted && <EasterEggReveal />}
+
+      {/* ═══ Unlocked Features — appears after all paths completed ═══ */}
+      {allPathsCompleted && <UnlockedFeaturesSection />}
+
       {/* ═══ Progress Bar ═══ */}
       {hasProgress && (
         <section style={{ maxWidth: '760px', margin: '0 auto 3rem', padding: '0 1.5rem' }}>
           <motion.div {...fadeUp} className="glass-card" style={{ padding: '26px 32px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
+            <div style={{ marginBottom: '20px' }}>
               <h3 style={{ fontWeight: 700, fontSize: '1rem', fontFamily: 'var(--font-display)' }}>探索进度</h3>
-              {completedDimensions.length >= 2 && (
-                <Link to="/report" className="btn-primary" style={{ fontSize: '0.75rem', padding: '8px 18px' }}>
-                  生成画像报告 ✦
-                </Link>
-              )}
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px', textAlign: 'center' }}>
               {[
-                { label: '问卷量表', value: `${completedDimensions.length}/7`, color: 'var(--accent-cyan)', active: completedDimensions.length > 0 },
+                { label: '问卷量表', value: `${completedDimensions.length}/8`, color: 'var(--accent-cyan)', active: completedDimensions.length > 0 },
                 { label: '城市漫游者', value: avgCompleted ? '✓' : '—', color: 'var(--accent-gold)', active: avgCompleted },
                 { label: '行为实验', value: `${gameResults.length}/6`, color: 'var(--accent-purple)', active: gameResults.length > 0 },
-                { label: 'CAT 自适应', value: `${Object.keys(catResponses).length}/7`, color: '#FF80AB', active: Object.keys(catResponses).length > 0 },
+                { label: 'CAT 自适应', value: `${Object.keys(catResponses).length}/8`, color: '#FF80AB', active: Object.keys(catResponses).length > 0 },
               ].map((s) => (
                 <div key={s.label}>
                   <p style={{ fontSize: '1.3rem', fontWeight: 700, color: s.active ? s.color : 'var(--text-tertiary)', fontFamily: 'var(--font-display)' }}>{s.value}</p>
@@ -301,125 +474,28 @@ export default function HomePage() {
         </section>
       )}
 
-      {/* ═══ Seven Dimensions Grid ═══ */}
-      <section style={{ maxWidth: '1120px', margin: '0 auto', padding: '2rem 1.5rem 4rem' }}>
-        <motion.div {...fadeUp} style={{ textAlign: 'center', marginBottom: '3.5rem' }}>
-          <h2 style={{
-            fontSize: 'clamp(1.5rem, 3vw, 2rem)', fontWeight: 700, marginBottom: '0.8rem',
-            fontFamily: 'var(--font-display)', letterSpacing: '-0.01em',
-          }}>七维评估框架</h2>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', fontWeight: 300 }}>每一个维度都基于经典心理学理论，配备多个专业评估量表</p>
-        </motion.div>
 
-        <motion.div
-          variants={staggerContainer} initial="initial" whileInView="animate" viewport={{ once: true }}
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))',
-            gap: '22px',
-          }}
-        >
-          {DIMENSIONS.map((dim) => {
-            const isCompleted = completedDimensions.includes(dim.id);
-            const IconComponent = DIMENSION_ICONS[dim.id];
-            const bgImage = DIMENSION_IMAGES[dim.id];
-            return (
-              <motion.div key={dim.id} variants={staggerItem}>
-                <Link to={`/assessment/${dim.id}`} style={{ textDecoration: 'none', color: 'inherit', display: 'block' }}>
-                  <motion.div
-                    className="dimension-card"
-                    whileHover={{ y: -6, transition: { duration: 0.3 } }}
-                    style={{
-                      '--dim-color': dim.color,
-                      height: '100%',
-                      position: 'relative',
-                      overflow: 'hidden',
-                      padding: '30px 26px',
-                      cursor: 'pointer',
-                    } as React.CSSProperties}
-                  >
-                    {/* Real generated background image */}
-                    {bgImage && <CardImage src={bgImage} opacity={0.1} />}
 
-                    {isCompleted && (
-                      <div style={{
-                        position: 'absolute', top: '16px', right: '16px', zIndex: 2,
-                        fontSize: '0.68rem', padding: '4px 12px', borderRadius: '999px',
-                        background: `${dim.color}12`, color: dim.color,
-                        border: `1px solid ${dim.color}18`,
-                        backdropFilter: 'blur(8px)',
-                      }}>✓ 已完成</div>
-                    )}
 
-                    <div style={{ position: 'relative', zIndex: 1 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: '16px' }}>
-                        <IconContainer color={dim.color} size={48}>
-                          {IconComponent && <IconComponent size={24} color={dim.color} />}
-                        </IconContainer>
-                        <div>
-                          <h3 style={{
-                            fontSize: '1.05rem', fontWeight: 700, color: dim.color, marginBottom: '3px',
-                            fontFamily: 'var(--font-display)',
-                          }}>{dim.name}</h3>
-                          <p style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', letterSpacing: '0.03em' }}>{dim.nameEn}</p>
-                        </div>
-                      </div>
-                      <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', lineHeight: 1.7, marginBottom: '14px' }}>{dim.description}</p>
-                      <p style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', marginBottom: '14px', fontStyle: 'italic' }}>{dim.theoreticalBasis}</p>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                        {dim.subDimensions.slice(0, 3).map(sub => (
-                          <span key={sub.id} style={{
-                            fontSize: '0.62rem', padding: '3px 10px', borderRadius: 20,
-                            background: `${dim.color}08`, color: `${dim.color}99`,
-                            border: `1px solid ${dim.color}12`,
-                          }}>{sub.name}</span>
-                        ))}
-                        {dim.subDimensions.length > 3 && (
-                          <span style={{
-                            fontSize: '0.62rem', padding: '3px 10px', borderRadius: 20,
-                            background: 'rgba(255,255,255,0.02)', color: 'var(--text-tertiary)',
-                          }}>+{dim.subDimensions.length - 3}</span>
-                        )}
-                      </div>
-                    </div>
-                  </motion.div>
-                </Link>
-              </motion.div>
-            );
-          })}
-        </motion.div>
-      </section>
 
-      {/* ═══ CTA ═══ */}
-      <section style={{ textAlign: 'center', padding: '5rem 1.5rem 4rem' }}>
-        <motion.div {...fadeUp}>
-          <h2 style={{
-            fontSize: 'clamp(1.4rem, 3vw, 1.8rem)', fontWeight: 700, marginBottom: '1.4rem',
-            fontFamily: 'var(--font-display)',
-            background: 'linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))',
-            WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
-          }}>
-            准备好了解真实的自己吗？
-          </h2>
-          <p style={{ color: 'var(--text-secondary)', marginBottom: '2.5rem', fontSize: '0.92rem', fontWeight: 300 }}>
-            10 分钟的沉浸式旅程，换一份终身受用的自我认知
-          </p>
-          <Link to="/avg/intro" className="btn-primary" style={{
-            fontSize: '1rem', padding: '16px 40px',
-            fontFamily: 'var(--font-sans)', fontWeight: 600,
-          }}>
-            开始探索 →
-          </Link>
-        </motion.div>
-      </section>
 
       {/* ═══ Footer ═══ */}
       <footer style={{
         textAlign: 'center', padding: '3rem 1.5rem', fontSize: '0.72rem',
         color: 'var(--text-tertiary)', borderTop: '1px solid rgba(255,255,255,0.04)',
       }}>
-        <p style={{ fontFamily: 'var(--font-sans)' }}>Multi-Dimension Profiling · 基于 CHC · Big Five · SDT · 依恋理论 · Frankl 意义治疗</p>
-        <p style={{ marginTop: '6px' }}>所有评估工具引用公开版本量表 · 仅供自我探索参考</p>
+        <p style={{ fontFamily: 'var(--font-sans)' }}>基于 CHC · Big Five · SDT · 依恋理论 · Frankl 意义治疗等国际主流心理学框架</p>
+        <p style={{ marginTop: '6px' }}>探索性人格评估工具 · 非临床诊断</p>
+        <Link to="/methodology" style={{
+          display: 'inline-block', marginTop: '16px',
+          fontSize: '0.68rem', color: 'rgba(100,255,218,0.35)',
+          textDecoration: 'none', letterSpacing: '0.06em',
+          padding: '6px 16px', borderRadius: 6,
+          border: '1px solid rgba(100,255,218,0.06)',
+          transition: 'all 0.3s ease',
+        }}>
+          [ 系统内核：科学依据与方法学声明 ]
+        </Link>
       </footer>
     </div>
   );

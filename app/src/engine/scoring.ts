@@ -49,7 +49,7 @@ export function scoreCorrectChoice(
   return total > 0 ? Math.round((correct / total) * 100) : 50;
 }
 
-// ── Single/SJT/Portrait Average Scoring ──
+// ── Single/SJT/Portrait/Slider Average Scoring ──
 export function scoreSingleAverage(
   answers: Record<string, string | number>,
   questions: DimensionModule['questions']
@@ -58,25 +58,40 @@ export function scoreSingleAverage(
   const overall = { total: 0, count: 0 };
 
   questions.forEach((q) => {
+    if (answers[q.id] == null) return;
     const val = Number(answers[q.id]);
-    if (isNaN(val) || val <= 0) return;
-    const maxVal = q.options ? Math.max(...q.options.map(o => Number(o.value)).filter(v => !isNaN(v))) : 5;
-    overall.total += val;
+    if (isNaN(val)) return;
+
+    // Detect if this is a slider answer (0-100) or option answer (1-4/5)
+    const isSliderAnswer = (q.type === 'sjt' || q.type === 'dynamic_slider' || q.type === 'portrait')
+      && val >= 0 && val <= 100
+      && (!q.options || val > Math.max(...q.options.map(o => Number(o.value)).filter(v => !isNaN(v))));
+
+    let normalizedVal: number;
+    if (isSliderAnswer) {
+      // Slider 0-100 → already a percentage
+      normalizedVal = val;
+    } else {
+      if (val <= 0) return;
+      const maxVal = q.options ? Math.max(...q.options.map(o => Number(o.value)).filter(v => !isNaN(v))) : 5;
+      normalizedVal = (val / maxVal) * 100;
+    }
+
+    overall.total += normalizedVal;
     overall.count += 1;
     const sub = q.subDimension || q.dimension;
-    if (!subs[sub]) subs[sub] = { total: 0, count: 0, max: maxVal };
-    subs[sub].total += val;
+    if (!subs[sub]) subs[sub] = { total: 0, count: 0, max: 100 };
+    subs[sub].total += normalizedVal;
     subs[sub].count += 1;
-    subs[sub].max = Math.max(subs[sub].max, maxVal);
   });
 
   const subScores: Record<string, number> = {};
   for (const s in subs) {
-    subScores[s] = Math.round((subs[s].total / subs[s].count / subs[s].max) * 100);
+    subScores[s] = Math.round(subs[s].total / subs[s].count);
   }
 
   return {
-    overall: overall.count > 0 ? Math.round((overall.total / overall.count / 5) * 100) : 50,
+    overall: overall.count > 0 ? Math.round(overall.total / overall.count) : 50,
     subScores,
   };
 }
@@ -91,6 +106,68 @@ export function scoreCreativity(answers: Record<string, string>): number {
     }
   });
   return Math.min(95, Math.max(20, Math.round(20 + totalItems * 5)));
+}
+
+// ── Single Choice Scoring (strict match correctOption) ──
+export function scoreSingleChoice(
+  answers: Record<string, string | number>,
+  questions: DimensionModule['questions']
+): { overall: number; subScores: Record<string, number> } {
+  const subs: Record<string, { correct: number; total: number }> = {};
+  let totalCorrect = 0;
+  let totalCount = 0;
+
+  questions.forEach((q) => {
+    if (q.type !== 'single_choice' || !q.correctOption || answers[q.id] == null) return;
+    const isCorrect = String(answers[q.id]).trim().toUpperCase() === String(q.correctOption).trim().toUpperCase();
+    totalCount++;
+    if (isCorrect) totalCorrect++;
+    const sub = q.subDimension || q.dimension;
+    if (!subs[sub]) subs[sub] = { correct: 0, total: 0 };
+    subs[sub].total++;
+    if (isCorrect) subs[sub].correct++;
+  });
+
+  const subScores: Record<string, number> = {};
+  for (const s in subs) {
+    subScores[s] = subs[s].total > 0 ? Math.round((subs[s].correct / subs[s].total) * 100) : 50;
+  }
+
+  return {
+    overall: totalCount > 0 ? Math.round((totalCorrect / totalCount) * 100) : 50,
+    subScores,
+  };
+}
+
+// ── Visual Pair Choice Scoring (strict match correctSide) ──
+export function scoreVisualPairChoice(
+  answers: Record<string, string | number>,
+  questions: DimensionModule['questions']
+): { overall: number; subScores: Record<string, number> } {
+  const subs: Record<string, { correct: number; total: number }> = {};
+  let totalCorrect = 0;
+  let totalCount = 0;
+
+  questions.forEach((q) => {
+    if (q.type !== 'visual_pair_choice' || !q.correctSide || answers[q.id] == null) return;
+    const isCorrect = String(answers[q.id]).trim().toLowerCase() === q.correctSide;
+    totalCount++;
+    if (isCorrect) totalCorrect++;
+    const sub = q.subDimension || q.dimension;
+    if (!subs[sub]) subs[sub] = { correct: 0, total: 0 };
+    subs[sub].total++;
+    if (isCorrect) subs[sub].correct++;
+  });
+
+  const subScores: Record<string, number> = {};
+  for (const s in subs) {
+    subScores[s] = subs[s].total > 0 ? Math.round((subs[s].correct / subs[s].total) * 100) : 50;
+  }
+
+  return {
+    overall: totalCount > 0 ? Math.round((totalCorrect / totalCount) * 100) : 50,
+    subScores,
+  };
 }
 
 // ── AVG Choice Scoring ──
@@ -124,10 +201,15 @@ export function scoreModule(
   answers: Record<string, string | number>,
   questions: DimensionModule['questions']
 ): { score: number; subScores: Record<string, number> } {
-  const likertQs = questions.filter(q => q.type === 'likert5');
-  const correctQs = questions.filter(q => q.correct);
-  const singleQs = questions.filter(q => ['single', 'sjt', 'portrait'].includes(q.type) && !q.correct);
-  const openQs = questions.filter(q => q.type === 'open');
+  // ── 过滤掉锚定量表题目, 它们不参与评分 ──
+  const scoringQuestions = questions.filter(q => !q.id.startsWith('anchor_'));
+
+  const likertQs = scoringQuestions.filter(q => q.type === 'likert5');
+  const correctQs = scoringQuestions.filter(q => q.correct);
+  const singleQs = scoringQuestions.filter(q => ['single', 'sjt', 'portrait'].includes(q.type) && !q.correct);
+  const openQs = scoringQuestions.filter(q => q.type === 'open');
+  const singleChoiceQs = scoringQuestions.filter(q => q.type === 'single_choice');
+  const visualPairQs = scoringQuestions.filter(q => q.type === 'visual_pair_choice');
 
   let scores: number[] = [];
   let allSubScores: Record<string, number> = {};
@@ -155,6 +237,20 @@ export function scoreModule(
     const s = scoreCreativity(openAnswers);
     scores.push(s);
     allSubScores['divergent_thinking'] = s;
+  }
+
+  // ── V2.1: single_choice → strict correctOption match (100/0 per item) ──
+  if (singleChoiceQs.length > 0) {
+    const r = scoreSingleChoice(answers, singleChoiceQs);
+    scores.push(r.overall);
+    allSubScores = { ...allSubScores, ...r.subScores };
+  }
+
+  // ── V2.1: visual_pair_choice → strict correctSide match (100/0 per item) ──
+  if (visualPairQs.length > 0) {
+    const r = scoreVisualPairChoice(answers, visualPairQs);
+    scores.push(r.overall);
+    allSubScores = { ...allSubScores, ...r.subScores };
   }
 
   const overall = scores.length > 0
@@ -294,6 +390,15 @@ const DESCRIPTIONS: Record<string, (s: number, sub: Record<string, number>) => {
       theoreticalInsight: `基于Frankl意义治疗理论(MLQ)和Haidt道德基础理论(MFQ)。你的道德直觉结构中，${(sub['moral_care'] ?? 0) > (sub['moral_fairness'] ?? 0) ? '关怀基础更突出' : '公平基础更突出'}。`,
     };
   },
+  strengths: (_s: number, sub: Record<string, number>) => {
+    const avgStr = Object.values(sub).length > 0 ? Math.round(Object.values(sub).reduce((a, b) => a + b, 0) / Object.values(sub).length) : 50;
+    return {
+      description: avgStr > 70 ? '你拥有丰富的品格资源和强大的内在力量，在逆境和日常中都能展现出色的品格优势。' : avgStr > 50 ? '你具有良好的品格基础，在多个方面展现出积极的品格特质。' : '你的品格优势有广阔的发展空间，积极心理学认为这些优势可以通过刻意练习来培养。',
+      strength: (sub['perseverance'] ?? 0) > 60 ? '出色的毅力——坚持把事情做到底' : (sub['kindness'] ?? 0) > 60 ? '深厚的仁慈之心——关爱他人' : (sub['curiosity'] ?? 0) > 60 ? '强烈的好奇心——对世界充满探索欲' : '均衡发展的品格基础',
+      growth: (sub['self_regulation'] ?? 0) < 50 ? '发展自我调节能力——管理冲动和欲望' : (sub['hope'] ?? 0) < 50 ? '培养希望感——对未来保持积极预期' : '将品格优势应用到更多生活场景中',
+      theoreticalInsight: `基于Peterson-Seligman VIA品格优势分类体系，涵盖六大美德中的核心品格资源。你的品格优势组合${avgStr > 60 ? '展现出明显的积极心理资本' : '蕴含着丰富的发展潜能'}。`,
+    };
+  },
 };
 
 // ── Theme Map (upgraded) ──
@@ -305,6 +410,7 @@ const THEME_MAP: Record<string, string> = {
   social: '深刻的关系编织者',
   aesthetic: '自由的创意灵魂',
   worldview: '深邃的意义追寻者',
+  strengths: '坚韧的品格守护者',
 };
 
 // ── Generate Full Report ──

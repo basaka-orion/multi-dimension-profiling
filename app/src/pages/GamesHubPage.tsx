@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion } from '../lib/motion-lite';
 import { useAssessmentStore } from '../store';
 import { GAME_ICONS, IconContainer } from '../components/DimensionIcons';
 
@@ -111,7 +111,6 @@ function GameCard({ game, completed, onClick, idx, bgImage }: GameCardProps) {
         textAlign: 'left', width: '100%', cursor: 'pointer',
         position: 'relative', overflow: 'hidden',
         transition: 'all 0.35s cubic-bezier(0.4, 0, 0.2, 1)',
-        backdropFilter: 'blur(16px)',
         fontFamily: 'var(--font-sans)',
       }}
       onMouseEnter={(e) => {
@@ -143,7 +142,6 @@ function GameCard({ game, completed, onClick, idx, bgImage }: GameCardProps) {
           background: `${game.color}12`, color: game.color,
           fontSize: 11, fontWeight: 600, padding: '4px 12px', borderRadius: 20,
           border: `1px solid ${game.color}18`,
-          backdropFilter: 'blur(8px)',
         }}>
           ✓ 已完成
         </div>
@@ -230,7 +228,6 @@ export default function GamesHubPage() {
               padding: '10px 22px', fontSize: 13, fontWeight: 600,
               color: 'var(--accent-cyan)',
               border: '1px solid rgba(100,255,218,0.1)',
-              backdropFilter: 'blur(12px)',
               fontFamily: 'var(--font-display)',
             }}>
               {completedGames.size}/6 已完成
@@ -328,7 +325,6 @@ export default function GamesHubPage() {
           style={{
             background: 'rgba(255,255,255,0.015)', borderRadius: 22, padding: '28px 32px',
             border: '1px solid rgba(255,255,255,0.05)',
-            backdropFilter: 'blur(12px)', position: 'relative', overflow: 'hidden',
           }}
         >
           <div style={{

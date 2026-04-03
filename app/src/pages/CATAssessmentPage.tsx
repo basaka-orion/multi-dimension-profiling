@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence } from '../lib/motion-lite';
 import {
   initCAT,
   processResponse,
@@ -11,8 +11,8 @@ import {
   DEFAULT_CAT_CONFIG,
 } from '../engine/irt';
 import type { CATState, IRTItemParams, CATConfig } from '../engine/irt';
-import { ITEM_BANK, getDimensionItemBank } from '../data/item-bank';
-import { allModules } from '../data/questions';
+import { CAT_ITEM_BANK, getCATDimensionItemBank } from '../data/item-bank';
+import { catModules } from '../data/cat-questions';
 import { DIMENSIONS } from '../data/dimensions';
 import { useAssessmentStore } from '../store';
 
@@ -22,7 +22,7 @@ const L5 = [
 ];
 
 function getQuestionById(questionId: string) {
-  for (const mod of allModules) {
+  for (const mod of catModules) {
     const q = mod.questions.find(q => q.id === questionId);
     if (q) return q;
   }
@@ -34,8 +34,8 @@ export default function CATAssessmentPage() {
   const { dimensionId } = useParams<{ dimensionId: string }>();
 
   const itemBank = useMemo(() => {
-    if (dimensionId && dimensionId !== 'full') return getDimensionItemBank(dimensionId);
-    return ITEM_BANK;
+    if (dimensionId && dimensionId !== 'full') return getCATDimensionItemBank(dimensionId);
+    return CAT_ITEM_BANK;
   }, [dimensionId]);
 
   const config: CATConfig = useMemo(() => ({
@@ -163,7 +163,7 @@ export default function CATAssessmentPage() {
           </button>
 
           <div>
-            <button onClick={() => navigate(-1)} style={{
+            <button onClick={() => navigate('/assessment')} style={{
               background: 'none', border: 'none', fontSize: 13,
               color: 'var(--text-tertiary)', cursor: 'pointer',
             }}>
@@ -363,22 +363,21 @@ export default function CATAssessmentPage() {
           transition={{ duration: 0.4 }} />
       </div>
 
-      {/* Home button — top left */}
+      {/* Back button — top left */}
       <button
-        onClick={() => navigate('/')}
+        onClick={() => navigate('/assessment')}
         style={{
           position: 'absolute', top: 12, left: 16, zIndex: 30,
           display: 'flex', alignItems: 'center', gap: 6,
           padding: '6px 14px', borderRadius: 20,
           background: 'rgba(255,255,255,0.06)',
-          backdropFilter: 'blur(8px)',
           border: '1px solid rgba(255,255,255,0.08)',
           color: 'var(--text-tertiary)', fontSize: 12,
           cursor: 'pointer', transition: 'all .3s',
         }}
       >
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
-        主页
+        返回
       </button>
 
       {/* Status bar */}

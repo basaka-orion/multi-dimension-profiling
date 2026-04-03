@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence } from '../lib/motion-lite';
 import type { StroopResult } from '../types';
 
 // ── Color/Word pairs ──
@@ -52,7 +52,6 @@ const pageCenter: React.CSSProperties = {
 };
 
 const glassCard: React.CSSProperties = {
-  background: 'rgba(255,255,255,0.03)', backdropFilter: 'blur(20px)',
   border: '1px solid rgba(255,255,255,0.06)', borderRadius: 20,
   padding: '28px 28px', width: '100%', maxWidth: 520,
 };
@@ -62,7 +61,6 @@ const homeBtn: React.CSSProperties = {
   display: 'flex', alignItems: 'center', gap: 6,
   padding: '8px 16px', borderRadius: 24,
   background: 'rgba(255,255,255,0.05)',
-  backdropFilter: 'blur(12px)',
   border: '1px solid rgba(255,255,255,0.08)',
   color: 'var(--text-tertiary)', fontSize: 13,
   cursor: 'pointer', transition: 'all .3s',
@@ -144,7 +142,7 @@ export default function StroopGame({ onComplete }: Props) {
   if (phase === 'intro') {
     return (
       <div style={pageCenter}>
-        <button onClick={() => navigate('/')} style={homeBtn}><BackIcon /> 主页</button>
+        <button onClick={() => navigate('/games')} style={homeBtn}><BackIcon /> 返回</button>
 
         <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }}
           style={{ textAlign: 'center', maxWidth: 480, width: '100%' }}>
@@ -190,7 +188,7 @@ export default function StroopGame({ onComplete }: Props) {
     const stroopScore = Math.max(0, Math.min(100, 100 - Math.round(result.stroopEffect / 5)));
     return (
       <div style={pageCenter}>
-        <button onClick={() => navigate('/')} style={homeBtn}><BackIcon /> 主页</button>
+        <button onClick={() => navigate('/games')} style={homeBtn}><BackIcon /> 返回</button>
 
         <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }}
           style={{ textAlign: 'center', maxWidth: 520, width: '100%' }}>
@@ -246,7 +244,7 @@ export default function StroopGame({ onComplete }: Props) {
 
   return (
     <div style={pageCenter}>
-      <button onClick={() => navigate('/')} style={homeBtn}><BackIcon /> 主页</button>
+      <button onClick={() => navigate('/games')} style={homeBtn}><BackIcon /> 返回</button>
 
       {/* Progress bar */}
       <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, background: 'rgba(255,255,255,0.04)' }}>

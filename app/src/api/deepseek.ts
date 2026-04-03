@@ -22,6 +22,19 @@ export interface StreamCallbacks {
 /**
  * Stream chat via Insforge AI SDK first, fallback to direct DeepSeek API
  */
+const STREAM_TIMEOUT_MS = 12000; // 12 seconds before fallback to mock
+
+/** Race a promise against a timeout */
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+    promise.then(
+      (v) => { clearTimeout(timer); resolve(v); },
+      (e) => { clearTimeout(timer); reject(e); },
+    );
+  });
+}
+
 export async function streamChat(
   messages: ChatMessage[],
   callbacks: StreamCallbacks,
@@ -32,26 +45,41 @@ export async function streamChat(
   // Try Insforge AI SDK first
   if (insforge) {
     try {
-      const response = await insforge.ai.chat.completions.create({
-        model,
-        messages,
-        temperature,
-        maxTokens,
-        stream: true,
-      });
+      const response = await withTimeout(
+        insforge.ai.chat.completions.create({
+          model,
+          messages,
+          temperature,
+          maxTokens,
+          stream: true,
+        }),
+        STREAM_TIMEOUT_MS,
+        'Insforge AI SDK'
+      );
 
       // Handle streaming response from Insforge SDK
       if (response && typeof response[Symbol.asyncIterator] === 'function') {
         let fullText = '';
+        let lastTokenAt = Date.now();
         for await (const chunk of response) {
+          // Check for stall — if no token for 8s during streaming, break
+          if (Date.now() - lastTokenAt > 8000) {
+            console.warn('[Insforge AI] Stream stalled, breaking');
+            break;
+          }
           const delta = chunk.choices?.[0]?.delta?.content;
           if (delta) {
             fullText += delta;
+            lastTokenAt = Date.now();
             callbacks.onToken(delta);
           }
         }
-        callbacks.onDone(fullText);
-        return;
+        if (fullText) {
+          callbacks.onDone(fullText);
+          return;
+        }
+        // If no text was produced, fall through
+        throw new Error('Insforge stream produced no content');
       }
 
       // Non-streaming fallback from SDK
@@ -79,6 +107,9 @@ async function streamChatDirect(
   callbacks: StreamCallbacks,
   options: { temperature: number; maxTokens: number },
 ): Promise<void> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), STREAM_TIMEOUT_MS);
+
   try {
     const response = await fetch(`${DIRECT_BASE_URL}/chat/completions`, {
       method: 'POST',
@@ -93,6 +124,7 @@ async function streamChatDirect(
         temperature: options.temperature,
         max_tokens: options.maxTokens,
       }),
+      signal: controller.signal,
     });
 
     if (!response.ok) {
@@ -121,6 +153,7 @@ async function streamChatDirect(
 
         const data = trimmed.slice(6);
         if (data === '[DONE]') {
+          clearTimeout(timeoutId);
           callbacks.onDone(fullText);
           return;
         }
@@ -138,8 +171,10 @@ async function streamChatDirect(
       }
     }
 
+    clearTimeout(timeoutId);
     callbacks.onDone(fullText);
   } catch (err) {
+    clearTimeout(timeoutId);
     callbacks.onError(err instanceof Error ? err : new Error(String(err)));
   }
 }

@@ -12,16 +12,55 @@ export interface SubDimension {
 }
 
 // ── Question types ──
+export type QuestionType =
+  | 'likert5'
+  | 'single'
+  | 'sort'
+  | 'open'
+  | 'raven'
+  | 'portrait'
+  | 'sjt'
+  | 'dynamic_slider'
+  | 'single_choice'
+  | 'visual_pair_choice';
+
+// ── Item source tracking (版权与方法学标注) ──
+export type ItemSourceType =
+  | 'original'             // 完全原创
+  | 'adapted_open'         // 来自开放题库 (如 IPIP)，有明确开放许可
+  | 'adapted_theory'       // 参考某理论/量表构念，但未直接翻译原题
+  | 'sensitive_copyright';  // 参考了受版权保护量表的原题，需后续替换/授权
+
 export interface Question {
   id: string;
   text: string;
-  type: 'likert5' | 'single' | 'sort' | 'open' | 'raven' | 'portrait' | 'sjt';
+  type: QuestionType;
   dimension: string;
   subDimension?: string;
   reverse?: boolean;
   options?: { value: number | string; label: string }[];
   correct?: string;
   scaleRef?: string;
+  // ── V2.1 追加字段 ──
+  /** single_choice 题型：选项文本列表 */
+  choiceOptions?: string[];
+  /** single_choice 题型：正确选项标识 (如 "A"/"B"/"C"/"D") */
+  correctOption?: string;
+  /** visual_pair_choice 题型：左侧图片路径 */
+  leftImageSrc?: string;
+  /** visual_pair_choice 题型：右侧图片路径 */
+  rightImageSrc?: string;
+  /** visual_pair_choice 题型：设计学公认的正确一侧 */
+  correctSide?: 'left' | 'right';
+  /** 题目来源类型 (版权与方法学标注) */
+  sourceType?: ItemSourceType;
+  /** dynamic_slider 题型：滑块锚点潜台词映射 */
+  sliderAnchors?: {
+    range: [number, number];
+    tag?: string;    // 感知标签，如「完全不是我」
+    label: string;
+    color: string;
+  }[];
 }
 
 // ── Dimension module ──
@@ -100,19 +139,38 @@ export interface TopologyProfile {
   createdAt: string;
 }
 
-// ── 锻造蓝图 ──
+// ── 锻造蓝图（V1 — 保留兼容） ──
 export interface ForgeBlueprint {
   id: string;
-  demand: string;              // 用户输入的创作需求
+  demand: string;
   topologyId: string;
-  flowStrategy: string[];      // 顺流区策略
-  drainMitigation: string[];   // 高耗能缓解方案
-  collaboratorSpec: string;    // 理想协作者画像
+  flowStrategy: string[];
+  drainMitigation: string[];
+  collaboratorSpec: string;
   actionPlan: {
     phase: string;
     tasks: string[];
     rationale: string;
   }[];
+  createdAt: string;
+}
+
+// ── 创世蓝图文档 V2 — 6 章专业开发手册 ──
+export type ForgeChapterKey = 'overview' | 'architecture' | 'modules' | 'roadmap' | 'risks' | 'team';
+
+export interface ForgeChapter {
+  key: ForgeChapterKey;
+  title: string;
+  icon: string;
+  markdownContent: string;
+  status: 'pending' | 'streaming' | 'done';
+}
+
+export interface ForgeGenesisDoc {
+  id: string;
+  demand: string;
+  topologyId: string;
+  chapters: ForgeChapter[];
   createdAt: string;
 }
 
@@ -261,4 +319,268 @@ export interface UserState {
   avgCompleted: boolean;
   avgChoices: Record<string, string>;
   assessmentLayer: 'quick' | 'deep' | 'integration';
+}
+
+// ══════════════════════════════════════════════════════════════
+// 日常微采样（Daily Micro Sampling） — 信号源⑤
+// ══════════════════════════════════════════════════════════════
+
+export type MicroSampleQuestionType = 'single_choice' | 'likert5';
+
+export interface MicroSampleQuestion {
+  /** 例如 'emotion_peak_event' */
+  id: string;
+  /** 关联的子维度，如 'emotion_regulation' */
+  dimensionId: string;
+  type: MicroSampleQuestionType;
+  /** 中文题面 */
+  prompt: string;
+  /** 单选题的选项（likert5 不需要） */
+  options?: string[];
+}
+
+export interface MicroSampleAnswer {
+  questionId: string;
+  /** 选项值（单选题），或 likert 分数 '1'~'5' */
+  answerValue: string;
+}
+
+export interface MicroSampleRecord {
+  id: string;
+  userId: string;
+  /** 格式：'2026-03-19' */
+  date: string;
+  createdAt: string;
+  questions: MicroSampleQuestion[];
+  answers: MicroSampleAnswer[];
+  relatedDimensionIds: string[];
+}
+
+// ══════════════════════════════════════════════════════════════
+// 多智者对话系统（Multi-Sage Dialogue System）
+// ══════════════════════════════════════════════════════════════
+
+export type SageId = 'philosopher' | 'scientist' | 'analyst' | 'relationalist' | 'creator' | 'system_builder' | 'product_sage';
+
+export interface SageDefinition {
+  id: SageId;
+  name: string;
+  nameEn: string;
+  icon: string;
+  color: string;
+  archetype: string;
+  description: string;
+  focusDimensions: string[];
+  /** 对话阶段标签 */
+  phaseLabels: string[];
+  /** 默认对话轮次上限 */
+  maxTurns: number;
+  /** 解锁条件：需要哪些智者已完成 */
+  unlockCondition?: SageId[];
+}
+
+export interface SageDialogueMessage {
+  id: string;
+  role: 'sage' | 'user';
+  content: string;
+  timestamp: number;
+  sageId: SageId;
+  metadata?: {
+    phase: string;
+    dimensionRef?: string;
+  };
+}
+
+export interface SageSession {
+  sageId: SageId;
+  messages: SageDialogueMessage[];
+  phase: string;
+  turnCount: number;
+  status: 'idle' | 'active' | 'completed';
+  structuredOutput?: SageInsight;
+}
+
+/** 各智者的结构化洞见输出 */
+export type SageInsight =
+  | PhilosopherInsight
+  | ScientistInsight
+  | AnalystInsight
+  | RelationalistInsight
+  | CreatorInsight
+  | SystemBuilderInsight
+  | ProductSageInsight;
+
+export interface PhilosopherInsight {
+  sageId: 'philosopher';
+  worldviewModel: {
+    coreValues: string[];
+    meaningSources: string[];
+    assumptions: string[];
+    tensions: string[];
+  };
+}
+
+export interface ScientistInsight {
+  sageId: 'scientist';
+  cognitiveWorkflow: {
+    decisionStyle: string;
+    learningStyle: string;
+    strengths: string[];
+    risks: string[];
+    suggestedPractices: string[];
+  };
+}
+
+export interface AnalystInsight {
+  sageId: 'analyst';
+  conflictMap: {
+    tensions: { pair: string; narrative: string; shadowSide: string }[];
+    currentFocus: string;
+  };
+}
+
+export interface RelationalistInsight {
+  sageId: 'relationalist';
+  relationshipPattern: {
+    attachmentSummary: string;
+    defaultScript: string;
+    desiredState: string;
+    experiments: string[];
+  };
+}
+
+export interface CreatorInsight {
+  sageId: 'creator';
+  aestheticProfile: {
+    stylePreferences: string[];
+    creativeProcess: string;
+    blockPatterns: string[];
+    aestheticManifesto: string;
+  };
+}
+
+export interface SystemBuilderInsight {
+  sageId: 'system_builder';
+  upgradePlan: {
+    horizonMonths: number;
+    themes: {
+      name: string;
+      motivation: string;
+      experiments: {
+        title: string;
+        cadence: string;
+        timeBoxMinutes: number;
+        successMetric: string;
+      }[];
+    }[];
+  };
+}
+
+export interface PersonalOS {
+  id: string;
+  /** 核心认知模型概述 */
+  cognitiveModel: string;
+  /** 世界观与意义锚定 */
+  worldviewAnchor: string;
+  /** 内在张力地图 */
+  tensionMap: string[];
+  /** 关系模式摘要 */
+  relationshipSummary: string;
+  /** 审美与创作基线 */
+  aestheticBaseline: string;
+  /** 6个月升级路线图 */
+  upgradeRoadmap: string[];
+  /** 全文叙事（AI 生成） */
+  narrative: string;
+  createdAt: string;
+}
+
+// ══════════════════════════════════════════════════════════════
+// 产品设计引擎（Product Design Engine）
+// ══════════════════════════════════════════════════════════════
+
+/** JTBD 生活任务 */
+export interface Job {
+  id: string;
+  title: string;
+  context: {
+    lifeArea: 'work' | 'health' | 'relationship' | 'creation' | 'finance' | 'learning' | 'other';
+    frequency: 'daily' | 'weekly' | 'monthly' | 'episodic';
+    currentWorkflow: string;
+    desiredOutcome: string;
+  };
+  constraints: string[];
+  emotionalJobs: string[];
+  socialJobs: string[];
+  importanceScore: number;
+  satisfactionScore: number;
+}
+
+/** 痛点 */
+export interface PainPoint {
+  id: string;
+  jobId: string;
+  symptom: string;
+  suspectedRootCause: string;
+  intensity: number;
+  recurrence: 'rare' | 'occasional' | 'frequent' | 'chronic';
+  examples: string[];
+}
+
+/** 自我解决适配度 */
+export interface SelfSolverFit {
+  jobId: string;
+  talentMatch: number;
+  aestheticMatch: number;
+  resourceFeasibility: number;
+  learningLeverage: number;
+  overallScore: number;
+  rationale: string[];
+}
+
+/** 产品概念 */
+export interface ProductConcept {
+  id: string;
+  jobId: string;
+  workingTitle: string;
+  productType: 'workflow' | 'digital_tool' | 'physical_tool' | 'service' | 'hybrid';
+  targetUser: 'self' | 'self_plus_inner_circle' | 'public_niche';
+  corePromise: string;
+  keyFeatures: string[];
+  experiencePrinciples: string[];
+  aestheticSpec: {
+    keywords: string[];
+    references: string[];
+  };
+}
+
+/** 实现计划 */
+export interface ImplementationPlan {
+  id: string;
+  productId: string;
+  horizonMonths: number;
+  scope: 'personal_mvp' | 'inner_circle' | 'public_beta';
+  localComponents: {
+    type: 'ritual' | 'physical_setup' | 'automation_script';
+    description: string;
+    tooling: string[];
+  }[];
+  webComponents: {
+    type: 'no_code' | 'saas' | 'custom_app';
+    description: string;
+    integrationLevel: 'manual' | 'semi_auto' | 'full_auto';
+  }[];
+  effortEstimate: 'low' | 'medium' | 'high';
+  risks: string[];
+  successMetrics: string[];
+}
+
+/** Product Sage 的结构化洞见输出 */
+export interface ProductSageInsight {
+  sageId: 'product_sage';
+  discoveredJobs: Job[];
+  painPoints: PainPoint[];
+  selfSolverFits: SelfSolverFit[];
+  productConcepts: ProductConcept[];
+  implementationPlans: ImplementationPlan[];
 }

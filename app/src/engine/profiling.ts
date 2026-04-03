@@ -541,6 +541,7 @@ const ARCHETYPE_MAP: Record<string, string> = {
   social: '精微的联结编织者',
   aesthetic: '自由的创造灵魂',
   worldview: '深远的意义追寻者',
+  strengths: '坚韧的品格力量者',
 };
 
 const COLLAB_ROLES: Record<string, (traits: TraitVerdict[]) => string> = {
@@ -551,6 +552,7 @@ const COLLAB_ROLES: Record<string, (traits: TraitVerdict[]) => string> = {
   social: (ts) => ts.some(t => t.typology === '天然引领者') ? '团队舵手 — 自然地引导群体方向' : '后方支持者 — 提供稳定的信任和支撑',
   aesthetic: (ts) => ts.some(t => t.typology === '可能性发散器') ? '创意引擎 — 持续产生新可能性' : '品质把关者 — 确保创意的落地水准',
   worldview: (ts) => ts.some(t => t.typology === '意义锚定者') ? '方向指北针 — 回答"为什么做"的问题' : '现实翻译者 — 将愿景转为可执行步骤',
+  strengths: (ts) => ts.some(t => t.typology.includes('毅力') || t.typology.includes('创造')) ? '品格灯塔 — 以内在力量照亮团队方向' : '品格守护者 — 以仁慈和审慎维护团队关系',
 };
 
 export function generateTopologyProfile(
@@ -575,11 +577,11 @@ export function generateTopologyProfile(
 
   for (const dim of DIMENSIONS) {
     const dimEvidences = allEvidences.filter(e => {
-      // 匹配维度的问卷题
+      // 匹配维度的问卷题（精确匹配）
       const mod = allModules.find(m => m.id === dim.id);
       if (mod) {
         const qIds = mod.questions.map(q => q.id);
-        if (qIds.some(id => e.itemId.includes(id))) return true;
+        if (qIds.includes(e.itemId)) return true;
       }
       // 匹配 AVG 和游戏中对应维度的证据
       if (e.itemId.includes(dim.id)) return true;
@@ -593,7 +595,7 @@ export function generateTopologyProfile(
         const mod = allModules.find(m => m.id === dim.id);
         if (mod) {
           const subQIds = mod.questions.filter(q => q.subDimension === sub.id).map(q => q.id);
-          if (subQIds.some(id => e.itemId.includes(id))) return true;
+          if (subQIds.includes(e.itemId)) return true;
         }
         return e.observation.includes(sub.name) || e.itemId.includes(sub.id);
       });

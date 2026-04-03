@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion } from '../lib/motion-lite';
 import { DIMENSIONS } from '../data/dimensions';
 import { useAssessmentStore } from '../store';
 import { DIMENSION_ICONS, IconContainer } from '../components/DimensionIcons';
@@ -42,7 +42,7 @@ export default function AssessmentSelectPage() {
   const navigate = useNavigate();
   const { completedDimensions, avgCompleted } = useAssessmentStore();
   const canGenerateReport = completedDimensions.length >= 2 || avgCompleted;
-  const progress = completedDimensions.length / 7;
+  const progress = completedDimensions.length / 8;
 
   const handleGenerate = () => {
     navigate('/report');
@@ -91,7 +91,6 @@ export default function AssessmentSelectPage() {
               display: 'flex', alignItems: 'center', gap: 14,
               background: 'rgba(255,255,255,0.02)', borderRadius: 20, padding: '14px 24px',
               border: '1px solid rgba(255,255,255,0.06)',
-              backdropFilter: 'blur(12px)',
             }}>
               <div style={{ position: 'relative', width: 52, height: 52 }}>
                 <svg width="52" height="52" viewBox="0 0 52 52" style={{ transform: 'rotate(-90deg)' }}>
@@ -114,15 +113,15 @@ export default function AssessmentSelectPage() {
                   fontSize: 14, fontWeight: 700, color: 'var(--text-primary)',
                   fontFamily: 'var(--font-display)',
                 }}>
-                  {completedDimensions.length}/7
+                  {completedDimensions.length}/8
                 </span>
               </div>
               <div>
                 <div style={{ fontSize: 13, fontWeight: 600 }}>已完成</div>
                 <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
                   {completedDimensions.length === 0 ? '尚未开始' :
-                   completedDimensions.length === 7 ? '全部完成！' :
-                   `还剩 ${7 - completedDimensions.length} 个维度`}
+                   completedDimensions.length === 8 ? '全部完成！' :
+                   `还剩 ${8 - completedDimensions.length} 个维度`}
                 </div>
               </div>
             </div>
@@ -137,7 +136,6 @@ export default function AssessmentSelectPage() {
               background: 'rgba(100,255,218,0.03)', borderRadius: 20, padding: '18px 24px',
               border: '1px solid rgba(100,255,218,0.1)', marginBottom: 28,
               display: 'flex', alignItems: 'center', gap: 14,
-              backdropFilter: 'blur(12px)',
             }}
           >
             <div style={{
@@ -165,7 +163,6 @@ export default function AssessmentSelectPage() {
             borderRadius: 20, padding: '22px 28px', marginBottom: 40,
             border: '1px solid rgba(187,134,252,0.15)',
             display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap',
-            backdropFilter: 'blur(12px)',
             position: 'relative', overflow: 'hidden',
           }}
         >
@@ -234,7 +231,6 @@ export default function AssessmentSelectPage() {
                   cursor: 'pointer',
                   position: 'relative', overflow: 'hidden',
                   transition: 'all 0.35s cubic-bezier(0.4, 0, 0.2, 1)',
-                  backdropFilter: 'blur(16px)',
                 }}
                 onMouseEnter={(e) => {
                   const el = e.currentTarget as HTMLElement;
@@ -267,7 +263,6 @@ export default function AssessmentSelectPage() {
                     background: `${dim.color}12`, color: dim.color,
                     fontSize: 11, fontWeight: 600, padding: '4px 12px', borderRadius: 20,
                     border: `1px solid ${dim.color}18`,
-                    backdropFilter: 'blur(8px)',
                     letterSpacing: '0.02em',
                   }}>
                     ✓ 已完成
@@ -402,10 +397,10 @@ export default function AssessmentSelectPage() {
               onMouseEnter={e => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 10px 40px rgba(100,255,218,0.3)'; }}
               onMouseLeave={e => { e.currentTarget.style.transform = ''; e.currentTarget.style.boxShadow = '0 6px 30px rgba(100,255,218,0.2)'; }}
             >
-              生成七维画像报告 ✦
+              生成八维画像报告 ✦
             </button>
             <p style={{ color: 'var(--text-tertiary)', fontSize: 12, marginTop: 14 }}>
-              {completedDimensions.length < 7
+              {completedDimensions.length < 8
                 ? `已完成 ${completedDimensions.length} 个维度，可先生成报告再补充其余维度`
                 : '所有维度已完成！'}
             </p>

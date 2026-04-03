@@ -1,0 +1,2 @@
+[    3422ms] [ERROR] Failed to load resource: the server responded with a status of 406 () @ https://7v6px2n3.ap-southeast.insforge.app/api/database/records/micro_samples?select=*&user_id=eq.user_1773848627605_i7q6c8&date=eq.2026-03-21&order=created_at.desc&limit=1:0
+[    3823ms] [ERROR] Failed to load resource: the server responded with a status of 406 () @ https://7v6px2n3.ap-southeast.insforge.app/api/database/records/micro_samples?select=*&user_id=eq.user_1773848627605_i7q6c8&date=eq.2026-03-21&order=created_at.desc&limit=1:0

@@ -1,6 +1,6 @@
 import { useRef, useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion } from '../lib/motion-lite';
 import { useAssessmentStore } from '../store';
 import { DIMENSIONS } from '../data/dimensions';
 
